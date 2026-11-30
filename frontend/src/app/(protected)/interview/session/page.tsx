@@ -8,6 +8,9 @@ import { useSearchParams } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
+import { InterviewerSpeechPanel } from "@/components/interview/InterviewerSpeechPanel";
+import { useInterviewerSpeech } from "@/lib/interview/use-interviewer-speech";
+
 import type {
   ActiveInterviewSession,
   InterviewMessage,
@@ -567,6 +570,8 @@ useEffect(() => {
           sending={sending}
           disabled={interviewEnded || interviewPaused || ending}
           paused={interviewPaused}
+          ended={interviewEnded}
+          messages={messages}
           sessionId={sessionId ?? ""}
           questionMessageId={currentQuestionId}
         />}
@@ -732,6 +737,8 @@ function VoiceMode({
   sending,
   disabled,
   paused,
+  ended,
+  messages,
 }: {
   input: string;
   setInput: (value: string) => void;
@@ -739,6 +746,8 @@ function VoiceMode({
   sending: boolean;
   disabled: boolean;
   paused: boolean;
+  ended: boolean;
+  messages: InterviewMessage[];
   sessionId: string;
   questionMessageId: string;
 }) {
@@ -751,6 +760,22 @@ function VoiceMode({
   const chunksRef = useRef<Blob[]>([]);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [recordingNotice, setRecordingNotice] = useState<string | null>(null);
+
+  // AI Interviewer Speech (Issue #25). The preview counts as playing only for
+  // the recording it was started on, so replacing the recording can't leave
+  // speech waiting.
+  const [playingPreviewUrl, setPlayingPreviewUrl] = useState<string | null>(null);
+  const previewPlaying = playingPreviewUrl !== null && playingPreviewUrl === audioUrl;
+
+  const speech = useInterviewerSpeech({
+    sessionId,
+    messages,
+    paused,
+    ended,
+    // Never speak over recording, uploading or the recording preview.
+    audioBusy: recording || uploading || previewPlaying,
+    processing: sending,
+  });
 
   useEffect(() => {
     if (!audioUrl) return;
@@ -902,6 +927,8 @@ function VoiceMode({
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-8">
+      <InterviewerSpeechPanel speech={speech} />
+
       <div className="flex h-32 items-center justify-center gap-[2px]">
         {Array.from({
           length: 40,
@@ -926,7 +953,7 @@ function VoiceMode({
       <button
         type="button"
         onClick={recording ? stopRecording : startRecording}
-        disabled={disabled || uploading}
+        disabled={disabled || uploading || speech.speaking}
         className={cn(
           "flex h-16 w-16 items-center justify-center rounded-full transition-colors",
           recording
@@ -942,7 +969,9 @@ function VoiceMode({
           ? "Uploading recording…"
           : recording
             ? "Recording… tap to stop"
-            : "Tap to start recording"}
+            : speech.speaking
+              ? "Recording is available when the interviewer finishes. Select Skip to answer now."
+              : "Tap to start recording"}
       </p>
 
       {recordingNotice && (
@@ -958,6 +987,9 @@ function VoiceMode({
           controls
           preload="metadata"
           src={audioUrl}
+          onPlay={() => setPlayingPreviewUrl(audioUrl)}
+          onPause={() => setPlayingPreviewUrl(null)}
+          onEnded={() => setPlayingPreviewUrl(null)}
         />
       )}
       {recordingError && (

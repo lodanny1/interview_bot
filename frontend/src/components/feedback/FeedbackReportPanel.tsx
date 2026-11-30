@@ -18,7 +18,7 @@ import {
   type InterviewFeedback,
 } from "@/lib/feedback/feedback-state";
 
-type SessionStatus = "ACTIVE" | "COMPLETED" | "ABANDONED";
+type SessionStatus = "ACTIVE" | "PAUSED" | "COMPLETED" | "ABANDONED";
 
 interface FeedbackReportPanelProps {
   sessionId: string;
@@ -66,7 +66,8 @@ export function FeedbackReportPanel({
   const [state, setState] = useState<PanelState>({ phase: "loading" });
   const [request, setRequest] = useState<Request>({ attempt: 0, generate: false });
 
-  const isActive = sessionStatus === "ACTIVE";
+  // A paused interview isn't finished either (pause and resume, #87).
+  const isActive = sessionStatus === "ACTIVE" || sessionStatus === "PAUSED";
 
   useEffect(() => {
     if (isActive) return;

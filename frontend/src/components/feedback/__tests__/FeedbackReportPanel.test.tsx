@@ -116,12 +116,15 @@ describe("FeedbackReportPanel", () => {
     expect(await screen.findByText(report.summary)).toBeTruthy();
   });
 
-  it("doesn't request anything for an active interview", async () => {
-    const fetchMock = stubFetch();
+  it.each(["ACTIVE", "PAUSED"] as const)(
+    "doesn't request anything for an interview that is %s",
+    async (sessionStatus) => {
+      const fetchMock = stubFetch();
 
-    render(<FeedbackReportPanel sessionId="session-1" sessionStatus="ACTIVE" />);
+      render(<FeedbackReportPanel sessionId="session-1" sessionStatus={sessionStatus} />);
 
-    expect(screen.getByText(FEEDBACK_MESSAGES.notCompleted)).toBeTruthy();
-    await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
-  });
+      expect(screen.getByText(FEEDBACK_MESSAGES.notCompleted)).toBeTruthy();
+      await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
+    },
+  );
 });

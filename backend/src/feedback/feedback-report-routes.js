@@ -21,6 +21,10 @@ const express = require("express");
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Interviews that aren't finished yet: no feedback until they end. PAUSED
+// comes from pause and resume (#87).
+const UNFINISHED_STATUSES = new Set(["ACTIVE", "PAUSED"]);
+
 const STATUS_FROM_ROW = {
   GENERATING: "generating",
   READY: "ready",
@@ -104,7 +108,7 @@ function createFeedbackReportRouter({
       const session = await interviewRepository.getInterviewSession(user.id, sessionId);
       if (!session) return notFound(res);
 
-      if (session.status === "ACTIVE") {
+      if (UNFINISHED_STATUSES.has(session.status)) {
         return res.status(200).json({ feedback: notCompletedResponse(sessionId) });
       }
 
@@ -134,7 +138,7 @@ function createFeedbackReportRouter({
       const session = await interviewRepository.getInterviewSession(user.id, sessionId);
       if (!session) return notFound(res);
 
-      if (session.status === "ACTIVE") {
+      if (UNFINISHED_STATUSES.has(session.status)) {
         return res.status(409).json({
           error: "Finish the interview before generating feedback",
           code: "not_completed",

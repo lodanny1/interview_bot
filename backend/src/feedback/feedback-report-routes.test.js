@@ -104,6 +104,20 @@ test("GET returns not_completed while the interview is active", async () => {
   );
 });
 
+test("a paused interview is not finished: GET says not_completed, POST is rejected", async () => {
+  await withServer(
+    router({ interviewRepository: interviewRepo({ status: "PAUSED" }) }),
+    async (base) => {
+      const body = await (await fetch(`${base}/interviews/${SESSION_ID}/feedback`)).json();
+      assert.equal(body.feedback.status, "not_completed");
+
+      const response = await fetch(`${base}/interviews/${SESSION_ID}/feedback`, { method: "POST" });
+      assert.equal(response.status, 409);
+      assert.equal((await response.json()).code, "not_completed");
+    }
+  );
+});
+
 test("GET returns 404 for an unknown or malformed session id", async () => {
   await withServer(router(), async (base) => {
     assert.equal((await fetch(`${base}/interviews/not-a-uuid/feedback`)).status, 404);

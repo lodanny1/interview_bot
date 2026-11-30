@@ -457,6 +457,89 @@ export async function sendInterviewMessage(
   }
 }
 
+// Speech-to-text for spoken answers (Issue #25 follow-up).
+//   POST /interviews/:id/transcription -> a signed Amazon Transcribe
+//   streaming URL for the user's active interview.
+// Mock mode returns { mock: true }; the browser then uses a scripted
+// transcriber instead of AWS.
+export type TranscriptionStream =
+  | { mock: true }
+  | { url: string; expiresAt: string | null };
+
+export type TranscriptionStreamResult =
+  | { ok: true; stream: TranscriptionStream }
+  | {
+      ok: false;
+      reason: "unauthenticated" | "not-found" | "inactive" | "unavailable";
+    };
+
+export async function getTranscriptionStream(
+  idToken: string,
+  sessionId: string
+): Promise<TranscriptionStreamResult> {
+  if (isInterviewMockMode()) {
+    return { ok: true, stream: { mock: true } };
+  }
+
+  const base = backendUrl();
+
+  if (!base) {
+    console.error("BACKEND_URL is not configured.");
+    return { ok: false, reason: "unavailable" };
+  }
+
+  try {
+    const response = await fetch(
+      `${base}/interviews/${encodeURIComponent(sessionId)}/transcription`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${idToken}` },
+        cache: "no-store",
+      }
+    );
+
+    if (response.status === 401 || response.status === 403) {
+      return { ok: false, reason: "unauthenticated" };
+    }
+
+    if (response.status === 404) {
+      return { ok: false, reason: "not-found" };
+    }
+
+    if (response.status === 409) {
+      return { ok: false, reason: "inactive" };
+    }
+
+    if (!response.ok) {
+      console.error(
+        `Starting speech-to-text failed with status ${response.status}`
+      );
+      return { ok: false, reason: "unavailable" };
+    }
+
+    const body = (await response.json().catch(() => null)) as {
+      url?: unknown;
+      expiresAt?: unknown;
+    } | null;
+
+    if (typeof body?.url !== "string" || !body.url.startsWith("wss://")) {
+      console.error("Starting speech-to-text returned an unexpected response body.");
+      return { ok: false, reason: "unavailable" };
+    }
+
+    return {
+      ok: true,
+      stream: {
+        url: body.url,
+        expiresAt: typeof body.expiresAt === "string" ? body.expiresAt : null,
+      },
+    };
+  } catch (error) {
+    console.error("Starting speech-to-text failed:", error);
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
 export type CompleteInterviewResult =
   | {
       ok: true;

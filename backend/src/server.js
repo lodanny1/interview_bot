@@ -47,6 +47,9 @@ const interviewResumeContextService = require("./interview/resume-context-servic
 const interviewKnowledge = require("./interview/interview-knowledge");
 const { createTranscriptionRouter } = require("./transcription/transcription-routes");
 const { createTranscribePresigner } = require("./transcription/transcribe-presigner");
+const { createFeedbackReportRouter } = require("./feedback/feedback-report-routes");
+const feedbackReportRepository = require("./feedback/feedback-report-repository");
+const { createFeedbackReportService } = require("./feedback/feedback-report-service");
 
 const app = express();
 app.disable("x-powered-by");
@@ -520,6 +523,16 @@ app.use(
     requireActiveUser,
     repository: interviewRepository,
     presigner: createTranscribePresigner(),
+  })
+);
+
+// Generate Feedback Report (Issue #30).
+app.use(
+  createFeedbackReportRouter({
+    requireActiveUser,
+    interviewRepository,
+    feedbackRepository: feedbackReportRepository,
+    feedbackService: createFeedbackReportService(),
   })
 );
 

@@ -13,9 +13,15 @@ const SESSION_COLUMNS = `
   experience_level,
   job_description,
   status,
+  started_at,
+  ends_at,
+  duration_minutes,
+  paused_at,
+  remaining_seconds,
   created_at,
   updated_at,
   completed_at,
+  completion_reason,
   prompt_input
 `;
 
@@ -132,10 +138,60 @@ async function getInterviewSession(userId, sessionId) {
   }
 }
 
+async function createInterviewRecording({
+  sessionId,
+  questionMessageId,
+  s3Key,
+  contentType,
+  sizeBytes,
+}) {
+  if (
+    !sessionId ||
+    !questionMessageId ||
+    !s3Key ||
+    !contentType ||
+    !Number.isInteger(sizeBytes) ||
+    sizeBytes <= 0
+  ) {
+    throw new Error("Valid recording details are required");
+  }
+
+  const pool = await createPool();
+
+  try {
+    const result = await pool.query(
+      `
+        INSERT INTO interview_recordings (
+          session_id,
+          question_message_id,
+          s3_key,
+          content_type,
+          size_bytes
+        )
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING
+          id,
+          session_id,
+          question_message_id,
+          content_type,
+          size_bytes,
+          uploaded_at
+      `,
+      [sessionId, questionMessageId, s3Key, contentType, sizeBytes],
+    );
+
+    return result.rows[0];
+  } finally {
+    await pool.end();
+  }
+}
+
 async function addInterviewMessage({
   sessionId,
   role,
   content,
+  // Word-level timing for spoken answers (#23): [{ text, start, end }]. Optional.
+  words = null,
 }) {
   if (!sessionId) {
     throw new Error("sessionId is required");
@@ -149,9 +205,44 @@ async function addInterviewMessage({
     throw new Error("content is required");
   }
 
+  if (words !== null && words !== undefined && !Array.isArray(words)) {
+    throw new Error("words must be an array");
+  }
+
   const pool = await createPool();
 
   try {
+    // Spoken answers with word timing (#23). Everything else uses the original
+    // insert below, unchanged.
+    if (words && words.length > 0) {
+      const withWords = await pool.query(
+        `
+          INSERT INTO interview_messages (
+            session_id,
+            role,
+            content,
+            words
+          )
+          VALUES ($1, $2, $3, $4::jsonb)
+          RETURNING
+            id,
+            session_id,
+            role,
+            content,
+            words,
+            created_at
+        `,
+        [
+          sessionId,
+          role,
+          content.trim(),
+          JSON.stringify(words),
+        ]
+      );
+
+      return withWords.rows[0];
+    }
+
     const result = await pool.query(
       `
         INSERT INTO interview_messages (
@@ -195,6 +286,7 @@ async function getInterviewMessages(sessionId) {
           session_id,
           role,
           content,
+          words,
           created_at
         FROM interview_messages
         WHERE session_id = $1
@@ -209,6 +301,72 @@ async function getInterviewMessages(sessionId) {
   }
 }
 
+async function pauseInterviewSession({ userId, sessionId }) {
+  if (!userId || !sessionId) {
+    throw new Error("userId and sessionId are required");
+  }
+
+  const pool = await createPool();
+
+  try {
+    const result = await pool.query(
+      `
+        UPDATE interview_sessions
+        SET
+          status = 'PAUSED',
+          paused_at = CURRENT_TIMESTAMP,
+          remaining_seconds = GREATEST(
+            0,
+            CEIL(EXTRACT(EPOCH FROM (ends_at - CURRENT_TIMESTAMP)))
+          )::INTEGER,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+          AND user_id = $2
+          AND status = 'ACTIVE'
+        RETURNING *
+      `,
+      [sessionId, userId]
+    );
+
+    return result.rows[0] || null;
+  } finally {
+    await pool.end();
+  }
+}
+
+async function resumeInterviewSession({ userId, sessionId }) {
+  if (!userId || !sessionId) {
+    throw new Error("userId and sessionId are required");
+  }
+
+  const pool = await createPool();
+
+  try {
+    const result = await pool.query(
+      `
+        UPDATE interview_sessions
+        SET
+          status = 'ACTIVE',
+          ends_at = CURRENT_TIMESTAMP
+            + (remaining_seconds * INTERVAL '1 second'),
+          paused_at = NULL,
+          remaining_seconds = NULL,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+          AND user_id = $2
+          AND status = 'PAUSED'
+          AND remaining_seconds IS NOT NULL
+        RETURNING *
+      `,
+      [sessionId, userId]
+    );
+
+    return result.rows[0] || null;
+  } finally {
+    await pool.end();
+  }
+}
+
 module.exports = {
   createInterviewSession,
   getInterviewSession,
@@ -217,6 +375,9 @@ module.exports = {
   completeInterviewSession,
   getInterviewTimeState,
   listInterviewSessions,
+  pauseInterviewSession,
+  resumeInterviewSession,
+  createInterviewRecording,
 };
 
 async function completeInterviewSession({

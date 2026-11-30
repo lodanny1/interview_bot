@@ -2,20 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState, Suspense } from "react";
 
-import { Bot, MessageSquare, Mic, User, PhoneOff, Send } from "lucide-react";
+import { Bot, MessageSquare, Mic, User, PhoneOff, Send, Square } from "lucide-react";
 
 import { useSearchParams } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
 import { InterviewerSpeechPanel } from "@/components/interview/InterviewerSpeechPanel";
+import { SpokenAnswerPanel } from "@/components/interview/SpokenAnswerPanel";
 import { useInterviewerSpeech } from "@/lib/interview/use-interviewer-speech";
+import { useSpokenAnswer } from "@/lib/speech-to-text/use-spoken-answer";
 
 import type {
   ActiveInterviewSession,
   InterviewMessage,
   InterviewMode,
 } from "@/types/interview";
+import type { TranscriptWord } from "@/types/speech";
 
 export default function InterviewSessionPage() {
   return (
@@ -187,11 +190,13 @@ function InterviewSessionContent() {
     });
   }, [messages]);
 
-  const handleSend = async () => {
+  // Sends the typed or transcribed answer. Spoken answers include word
+  // timing (#23/#85). Returns true when the answer was saved.
+  const sendAnswer = async (words?: TranscriptWord[]): Promise<boolean> => {
     const content = input.trim();
 
     if (!content || !sessionId || sending) {
-      return;
+      return false;
     }
 
     setSending(true);
@@ -206,6 +211,7 @@ function InterviewSessionContent() {
         body: JSON.stringify({
           sessionId,
           content,
+          ...(words && words.length > 0 && { words }),
         }),
       });
 
@@ -244,15 +250,21 @@ function InterviewSessionContent() {
       }
 
       setInput("");
+      return true;
     } catch (sendError) {
       setError(
         sendError instanceof Error
           ? sendError.message
           : "Unable to submit interview response.",
       );
+      return false;
     } finally {
       setSending(false);
     }
+  };
+
+  const handleSend = () => {
+    void sendAnswer();
   };
 
   const completeInterview = useCallback(
@@ -566,7 +578,7 @@ useEffect(() => {
         {mode === "voice" && <VoiceMode
           input={input}
           setInput={setInput}
-          onSend={handleSend}
+          onSend={sendAnswer}
           sending={sending}
           disabled={interviewEnded || interviewPaused || ending}
           paused={interviewPaused}
@@ -742,7 +754,9 @@ function VoiceMode({
 }: {
   input: string;
   setInput: (value: string) => void;
-  onSend: () => void | Promise<void>;
+  // Sends the answer box text, with word timing when it was spoken.
+  // Resolves true when the answer was saved.
+  onSend: (words?: TranscriptWord[]) => Promise<boolean>;
   sending: boolean;
   disabled: boolean;
   paused: boolean;
@@ -755,27 +769,20 @@ function VoiceMode({
   const [recording, setRecording] = useState(false);
   const [recordingError, setRecordingError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const recorderRef = useRef<{ recorder: MediaRecorder; keep: boolean } | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [recordingNotice, setRecordingNotice] = useState<string | null>(null);
+
+  // Speech-to-text (Issue #25 follow-up). Word timing for the transcript in
+  // the answer box; null when the answer is typed.
+  const spokenWordsRef = useRef<TranscriptWord[] | null>(null);
+  const [typing, setTyping] = useState(false);
 
   // AI Interviewer Speech (Issue #25). The preview counts as playing only for
   // the recording it was started on, so replacing the recording can't leave
   // speech waiting.
   const [playingPreviewUrl, setPlayingPreviewUrl] = useState<string | null>(null);
   const previewPlaying = playingPreviewUrl !== null && playingPreviewUrl === audioUrl;
-
-  const speech = useInterviewerSpeech({
-    sessionId,
-    messages,
-    paused,
-    ended,
-    // Never speak over recording, uploading or the recording preview.
-    audioBusy: recording || uploading || previewPlaying,
-    processing: sending,
-  });
 
   useEffect(() => {
     if (!audioUrl) return;
@@ -784,21 +791,6 @@ function VoiceMode({
       URL.revokeObjectURL(audioUrl);
     };
   }, [audioUrl]);
-
-  useEffect(() => {
-    if (paused && recorderRef.current?.state === "recording") {
-      recorderRef.current.stop();
-    }
-  }, [paused]);
-
-  useEffect(() => {
-    return () => {
-      if (recorderRef.current?.state === "recording") {
-        recorderRef.current.stop();
-      }
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-    };
-  }, []);
 
   const uploadRecording = async (blob: Blob) => {
   if (!sessionId || !questionMessageId) {
@@ -846,164 +838,231 @@ function VoiceMode({
   }
 };
 
-  const startRecording = async () => {
-  setRecordingError(null);
+  // Recording upload (#86). Records the same microphone stream speech-to-text
+  // uses. Each take keeps its own "keep" flag, so a cancelled take is never
+  // uploaded, even if its stop event arrives after a new take started.
+  const startRecorder = (stream: MediaStream) => {
+    if (typeof MediaRecorder === "undefined") return;
 
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-    setRecordingError("This browser cannot record audio. Try a browser that supports microphone recording.");
-    return;
-  }
+    let recorder: MediaRecorder;
 
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    streamRef.current = stream;
+    try {
+      recorder = new MediaRecorder(stream);
+    } catch {
+      return;
+    }
 
-    const recorder = new MediaRecorder(stream);
-    recorderRef.current = recorder;
-    chunksRef.current = [];
+    const take = { recorder, keep: true };
+    const chunks: Blob[] = [];
 
     recorder.addEventListener("dataavailable", (event) => {
       if (event.data.size > 0) {
-        chunksRef.current.push(event.data);
+        chunks.push(event.data);
       }
     });
 
     recorder.addEventListener("stop", () => {
-    stream.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    recorderRef.current = null;
-      const audioBlob = new Blob(chunksRef.current, {
-      type: recorder.mimeType || "audio/webm",
-    });
+      setRecording(recorderRef.current !== null);
+
+      if (!take.keep) return;
+
+      const audioBlob = new Blob(chunks, {
+        type: recorder.mimeType || "audio/webm",
+      });
+
       if (audioBlob.size > 0) {
         setAudioUrl(URL.createObjectURL(audioBlob));
         void uploadRecording(audioBlob);
       } else {
         setRecordingError("No audio was captured. Please try recording again.");
       }
-    setRecording(false);
+    });
+
+    try {
+      recorder.start();
+      recorderRef.current = take;
+      setRecording(true);
+      setRecordingError(null);
+      setRecordingNotice(null);
+    } catch {
+      // The answer is still transcribed; only the recording is skipped.
+    }
+  };
+
+  const stopRecorder = (keep: boolean) => {
+    const take = recorderRef.current;
+
+    if (!take) return;
+
+    take.keep = keep;
+    recorderRef.current = null;
+
+    if (take.recorder.state !== "inactive") {
+      take.recorder.stop();
+    }
+  };
+
+  const answer = useSpokenAnswer({
+    sessionId,
+    paused,
+    ended,
+    onMicrophoneOpen: startRecorder,
+    onMicrophoneClose: stopRecorder,
+    onReview: (transcript, words) => {
+      setInput(transcript);
+      spokenWordsRef.current = words.length > 0 ? words : null;
+      setTyping(false);
+    },
   });
 
-    recorder.start();
-    setRecording(true);
-  } catch (captureError) {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
+  const speech = useInterviewerSpeech({
+    sessionId,
+    messages,
+    paused,
+    ended,
+    // Never speak over the microphone, an upload or the recording preview.
+    audioBusy: answer.active || recording || uploading || previewPlaying,
+    processing: sending,
+  });
 
-    const errorName =
-      captureError instanceof DOMException ? captureError.name : "";
+  const showAnswerBox =
+    !answer.active &&
+    (answer.status === "review" ||
+      answer.status === "unsupported" ||
+      typing ||
+      input.trim().length > 0);
 
-    if (errorName === "NotAllowedError" || errorName === "SecurityError") {
-      setRecordingError(
-        "Microphone access was denied. Allow it in browser settings.",
-      );
-    } else if (
-      errorName === "NotFoundError" ||
-      errorName === "DevicesNotFoundError"
-    ) {
-      setRecordingError(
-        "No microphone was found. Connect a microphone.",
-      );
-    } else if (
-      errorName === "NotReadableError" ||
-      errorName === "TrackStartError"
-    ) {
-      setRecordingError(
-        "The microphone is busy or unavailable. Close other apps using it.",
-      );
-    } else {
-      setRecordingError(
-        "We couldn't start recording. Check your microphone.",
-      );
+  // Uploading must finish first: the upload is checked against the current
+  // question, which changes once the answer is saved.
+  const canSend =
+    showAnswerBox && input.trim().length > 0 && !sending && !disabled && !uploading;
+
+  const micDisabled = answer.listening
+    ? false
+    : disabled ||
+      sending ||
+      uploading ||
+      speech.speaking ||
+      answer.active ||
+      !answer.supported;
+
+  const micHint = !answer.supported
+    ? "Voice answers aren't available in this browser."
+    : answer.status === "starting"
+      ? "Starting the microphone…"
+      : answer.listening
+        ? "Listening… tap when you're done."
+        : answer.status === "finishing"
+          ? "Finishing your answer…"
+          : speech.speaking
+            ? "You can answer when the interviewer finishes. Select Skip to answer now."
+            : uploading
+              ? "Uploading recording…"
+              : answer.status === "review"
+                ? "Tap the microphone to record again."
+                : "Tap the microphone and answer out loud.";
+
+  const sendSpokenAnswer = async () => {
+    if (!canSend) return;
+
+    const saved = await onSend(spokenWordsRef.current ?? undefined);
+
+    if (saved) {
+      spokenWordsRef.current = null;
+      setTyping(false);
+      answer.reset();
     }
-  }
-};
+  };
 
-  const stopRecording = () => {
-  if (recorderRef.current?.state === "recording") {
-    recorderRef.current.stop();
-  }
-};
+  const typeInstead = () => {
+    spokenWordsRef.current = null;
+    setTyping(true);
+    answer.reset();
+  };
 
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-8">
-      <InterviewerSpeechPanel speech={speech} />
+    <div className="h-full overflow-y-auto">
+      <div className="flex min-h-full flex-col items-center justify-center gap-6 px-6 py-8">
+        <InterviewerSpeechPanel speech={speech} />
 
-      <div className="flex h-32 items-center justify-center gap-[2px]">
-        {Array.from({
-          length: 40,
-        }).map((_, index) => {
-          const height = ((index * 37) % 80) + 20;
+        <div className="flex h-24 items-center justify-center gap-[2px]" aria-hidden="true">
+          {Array.from({
+            length: 40,
+          }).map((_, index) => {
+            const height = ((index * 37) % 80) + 20;
 
-          return (
-            <div
-              key={index}
-              className={cn(
-                "w-1.5 rounded-full transition-all duration-300",
-                recording ? "animate-pulse bg-gray-900" : "bg-gray-400",
-              )}
-              style={{
-                height: `${height}%`,
-              }}
-            />
-          );
-        })}
-      </div>
-
-      <button
-        type="button"
-        onClick={recording ? stopRecording : startRecording}
-        disabled={disabled || uploading || speech.speaking}
-        className={cn(
-          "flex h-16 w-16 items-center justify-center rounded-full transition-colors",
-          recording
-            ? "bg-red-100 text-red-600"
-            : "bg-gray-100 text-gray-700 hover:bg-gray-200",
-        )}
-      >
-        <Mic className="h-7 w-7" />
-      </button>
-
-      <p className="text-sm text-gray-500">
-        {uploading
-          ? "Uploading recording…"
-          : recording
-            ? "Recording… tap to stop"
-            : speech.speaking
-              ? "Recording is available when the interviewer finishes. Select Skip to answer now."
-              : "Tap to start recording"}
-      </p>
-
-      {recordingNotice && (
-        <p role="status" className="text-sm text-gray-500">
-          {recordingNotice}
-        </p>
-      )}
-
-
-      {audioUrl && (
-        <audio
-          key={audioUrl}
-          controls
-          preload="metadata"
-          src={audioUrl}
-          onPlay={() => setPlayingPreviewUrl(audioUrl)}
-          onPause={() => setPlayingPreviewUrl(null)}
-          onEnded={() => setPlayingPreviewUrl(null)}
-        />
-      )}
-      {recordingError && (
-        <div
-          role="alert"
-          className="w-full max-w-xl space-y-2 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800"
-        >
-          <p className="font-semibold">Voice mode is unavailable.</p>
-          <p>{recordingError}</p>
-          <p>
-            Then tap the microphone to try again.
-          </p>
+            return (
+              <div
+                key={index}
+                className={cn(
+                  "w-1.5 rounded-full transition-all duration-300",
+                  answer.listening ? "animate-pulse bg-gray-900" : "bg-gray-400",
+                )}
+                style={{
+                  height: `${height}%`,
+                }}
+              />
+            );
+          })}
         </div>
-      )}
+
+        <button
+          type="button"
+          onClick={answer.listening ? answer.stop : answer.start}
+          disabled={micDisabled}
+          aria-label={answer.listening ? "Finish answer" : "Answer out loud"}
+          className={cn(
+            "flex h-16 w-16 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+            answer.listening
+              ? "bg-red-100 text-red-600"
+              : "bg-gray-100 text-gray-700 hover:bg-gray-200",
+          )}
+        >
+          {answer.listening ? <Square className="h-6 w-6" /> : <Mic className="h-7 w-7" />}
+        </button>
+
+        <p className="text-center text-sm text-gray-500">{micHint}</p>
+
+        <SpokenAnswerPanel
+          answer={answer}
+          input={input}
+          setInput={setInput}
+          showAnswerBox={showAnswerBox}
+          canSend={canSend}
+          sending={sending}
+          onSend={() => {
+            void sendSpokenAnswer();
+          }}
+          onTypeInstead={typeInstead}
+        />
+
+        {recordingNotice && (
+          <p role="status" className="text-sm text-gray-500">
+            {recordingNotice}
+          </p>
+        )}
+
+        {audioUrl && (
+          <audio
+            key={audioUrl}
+            controls
+            preload="metadata"
+            src={audioUrl}
+            onPlay={() => setPlayingPreviewUrl(audioUrl)}
+            onPause={() => setPlayingPreviewUrl(null)}
+            onEnded={() => setPlayingPreviewUrl(null)}
+          />
+        )}
+        {recordingError && (
+          <div
+            role="alert"
+            className="w-full max-w-xl space-y-2 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800"
+          >
+            <p className="font-semibold">Your recording wasn&apos;t saved.</p>
+            <p>{recordingError}</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

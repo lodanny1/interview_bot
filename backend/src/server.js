@@ -45,6 +45,8 @@ const interviewRepository = require("./interview/interview-repository");
 const interviewAiService = require("./interview/interview-ai-service");
 const interviewResumeContextService = require("./interview/resume-context-service");
 const interviewKnowledge = require("./interview/interview-knowledge");
+const { createTranscriptionRouter } = require("./transcription/transcription-routes");
+const { createTranscribePresigner } = require("./transcription/transcribe-presigner");
 const { createFeedbackReportRouter } = require("./feedback/feedback-report-routes");
 const feedbackReportRepository = require("./feedback/feedback-report-repository");
 const { createFeedbackReportService } = require("./feedback/feedback-report-service");
@@ -511,6 +513,16 @@ app.use(
     getTargetJob,
     getTargetJobById,
     knowledgeService: interviewKnowledge,
+  })
+);
+
+// Speech-to-text for spoken answers (Issue #25 follow-up): signed Amazon
+// Transcribe streaming URLs. Routes are in transcription/transcription-routes.js.
+app.use(
+  createTranscriptionRouter({
+    requireActiveUser,
+    repository: interviewRepository,
+    presigner: createTranscribePresigner(),
   })
 );
 

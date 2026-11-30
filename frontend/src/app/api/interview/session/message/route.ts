@@ -19,6 +19,7 @@ export async function POST(request: Request) {
     | {
         sessionId?: unknown;
         content?: unknown;
+        words?: unknown;
       }
     | null;
 
@@ -46,10 +47,17 @@ export async function POST(request: Request) {
     );
   }
 
+  // Word timing for spoken answers (#23/#85). The backend validates it and
+  // drops unusable timing without rejecting the answer.
+  const words = Array.isArray(body?.words)
+    ? (body.words as Array<{ text: string; start: number; end: number }>)
+    : undefined;
+
   const result = await sendInterviewMessage(
     idToken,
     sessionId,
-    content
+    content,
+    words
   );
 
   if (result.ok) {

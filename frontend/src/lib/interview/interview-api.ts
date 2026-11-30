@@ -48,6 +48,28 @@ function isInterviewMode(value: unknown): value is InterviewMode {
   return typeof value === "string" && (INTERVIEW_MODES as string[]).includes(value);
 }
 
+// Word-level timing for spoken answers (#23). Returns undefined for anything
+// missing or malformed, so bad timing never fails the whole session load; the
+// Speech Analysis card then shows "unavailable" instead of made-up numbers.
+function parseWords(raw: unknown): InterviewMessage["words"] {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+
+  const words: NonNullable<InterviewMessage["words"]> = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") return undefined;
+    const w = item as Record<string, unknown>;
+    if (
+      typeof w.text !== "string" ||
+      typeof w.start !== "number" ||
+      typeof w.end !== "number"
+    ) {
+      return undefined;
+    }
+    words.push({ text: w.text, start: w.start, end: w.end });
+  }
+  return words;
+}
+
 function parseMessage(raw: unknown): InterviewMessage | null {
   if (!raw || typeof raw !== "object") return null;
   const m = raw as Record<string, unknown>;
@@ -56,11 +78,13 @@ function parseMessage(raw: unknown): InterviewMessage | null {
   if (typeof m.id !== "string" && typeof m.id !== "number") return null;
 
   const parsed = new Date(m.timestamp as string | number);
+  const words = m.role === "candidate" ? parseWords(m.words) : undefined;
   return {
     id: String(m.id),
     role: m.role,
     content: m.content,
     timestamp: Number.isNaN(parsed.getTime()) ? new Date() : parsed,
+    ...(words && { words }),
   };
 }
 
@@ -84,9 +108,11 @@ function parseSession(raw: unknown): ActiveInterviewSession | null {
     title: typeof body.title === "string" && body.title ? body.title : "Interview",
     mode: body.mode,
     status:
-      body.status === "COMPLETED" || body.status === "ABANDONED"
-        ? body.status
-        : "ACTIVE",
+      body.status === "PAUSED" ||
+      body.status === "COMPLETED" ||
+      body.status === "ABANDONED"
+    ? body.status
+    : "ACTIVE",
     startedAt:
       typeof body.startedAt === "string"
         ? body.startedAt
@@ -95,6 +121,12 @@ function parseSession(raw: unknown): ActiveInterviewSession | null {
       typeof body.endsAt === "string"
         ? body.endsAt
         : new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    pausedAt:
+      typeof body.pausedAt === "string" ? body.pausedAt : null,
+    remainingSeconds:
+      typeof body.remainingSeconds === "number"
+        ? body.remainingSeconds
+        : null,
     durationMinutes:
       typeof body.durationMinutes === "number"
         ? body.durationMinutes
@@ -208,6 +240,62 @@ export async function loadInterviewSession(
   }
 }
 
+export type UpdateInterviewPauseResult =
+  | { ok: true; session: ActiveInterviewSession }
+  | {
+      ok: false;
+      reason:
+        | "unauthenticated"
+        | "not-found"
+        | "inactive"
+        | "unavailable";
+    };
+
+export async function updateInterviewPause(
+  idToken: string,
+  sessionId: string,
+  action: "pause" | "resume",
+): Promise<UpdateInterviewPauseResult> {
+  const base = backendUrl();
+
+  if (!base) {
+    return { ok: false, reason: "unavailable" };
+  }
+
+  try {
+    const response = await fetch(
+      `${base}/interviews/${encodeURIComponent(sessionId)}/${action}`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${idToken}` },
+        cache: "no-store",
+      },
+    );
+
+    if (response.status === 401 || response.status === 403) {
+      return { ok: false, reason: "unauthenticated" };
+    }
+    if (response.status === 404) {
+      return { ok: false, reason: "not-found" };
+    }
+    if (response.status === 409) {
+      return { ok: false, reason: "inactive" };
+    }
+    if (!response.ok) {
+      return { ok: false, reason: "unavailable" };
+    }
+
+    const session = parseSession(await response.json().catch(() => null));
+
+    return session
+      ? { ok: true, session }
+      : { ok: false, reason: "unavailable" };
+  } catch (error) {
+    console.error("Updating interview pause state failed:", error);
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
 export type SendInterviewMessageResult =
   | {
       ok: true;
@@ -232,7 +320,9 @@ export type SendInterviewMessageResult =
 export async function sendInterviewMessage(
   idToken: string,
   sessionId: string,
-  content: string
+  content: string,
+  // Word timing from speech-to-text (#23). Omit for text answers.
+  words?: Array<{ text: string; start: number; end: number }>
 ): Promise<SendInterviewMessageResult> {
   const base = backendUrl();
 
@@ -257,6 +347,7 @@ export async function sendInterviewMessage(
         },
         body: JSON.stringify({
           content,
+          ...(words && words.length > 0 && { words }),
         }),
         cache: "no-store",
       }
@@ -512,7 +603,7 @@ export type InterviewHistoryItem = {
   mode: InterviewMode;
   industry: string | null;
   role: string | null;
-  status: "ACTIVE" | "COMPLETED" | "ABANDONED";
+  status: "ACTIVE" | "COMPLETED" | "PAUSED" | "ABANDONED";
   durationMinutes: number;
   startedAt: string;
   completedAt: string | null;

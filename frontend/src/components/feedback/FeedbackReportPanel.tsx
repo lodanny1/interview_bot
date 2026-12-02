@@ -20,6 +20,7 @@ import {
   parseFeedbackResponse,
   unavailableMessage,
   type FeedbackReport,
+  type FeedbackStatus,
   type FillerMetrics,
   type InterviewFeedback,
   type QuestionFeedback,
@@ -36,6 +37,10 @@ interface FeedbackReportPanelProps {
   // and with [] whenever there isn't one.
   onQuestionFeedback?: (questions: QuestionFeedback[]) => void;
   onFillerMetrics?: (metrics: FillerMetrics | null) => void;
+  // Called with the report's status once it's known ("error" if it couldn't
+  // be loaded) and with null while it's loading or generating. Interview
+  // readiness (Issue #34) reloads when this changes.
+  onFeedbackStatus?: (status: FeedbackStatus | "error" | null) => void;
 }
 
 type PanelState =
@@ -75,6 +80,7 @@ export function FeedbackReportPanel({
   pollIntervalMs = 3000,
   onQuestionFeedback,
   onFillerMetrics,
+  onFeedbackStatus,
 }: FeedbackReportPanelProps) {
   const [state, setState] = useState<PanelState>({ phase: "loading" });
   const [request, setRequest] = useState<Request>({ attempt: 0, generate: false });
@@ -100,6 +106,13 @@ export function FeedbackReportPanel({
   useEffect(() => {
     onQuestionFeedback?.(readyQuestions ?? []);
   }, [readyQuestions, onQuestionFeedback]);
+
+  const reportedStatus =
+    state.phase === "loaded" ? state.feedback.status : state.phase === "error" ? "error" : null;
+
+  useEffect(() => {
+    onFeedbackStatus?.(reportedStatus);
+  }, [reportedStatus, onFeedbackStatus]);
 
   useEffect(() => {
     if (isActive) return;

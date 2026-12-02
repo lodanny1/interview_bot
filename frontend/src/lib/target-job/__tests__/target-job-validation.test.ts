@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   TARGET_JOB_VALIDATION_MESSAGES as MSG,
   countWords,
+  interviewDateError,
   normalizeDescription,
   validateTargetJob,
 } from "@/lib/target-job/target-job-validation";
@@ -93,5 +94,44 @@ describe("description helpers", () => {
   it("counts words", () => {
     expect(countWords("  one two\nthree  ")).toBe(3);
     expect(countWords("")).toBe(0);
+  });
+});
+
+// Interview Readiness Summary (Issue #34): the optional interview date. Same
+// rules as backend/src/target-jobs/target-job-validation.js.
+describe("interview date", () => {
+  const today = new Date("2026-12-02T18:00:00.000Z");
+  const valid = { jobTitle: "Engineer", company: "", description: DESCRIPTION };
+
+  it("accepts a real date, or none", () => {
+    expect(interviewDateError("2026-12-15", today)).toBeNull();
+    expect(interviewDateError("", today)).toBeNull();
+    expect(interviewDateError(undefined, today)).toBeNull();
+  });
+
+  it("rejects dates that aren't real calendar dates", () => {
+    for (const value of ["2026-02-30", "2026-13-01", "12/15/2026", "soon"]) {
+      expect(interviewDateError(value, today)).toBe(MSG.interviewDateInvalid);
+    }
+  });
+
+  it("allows the past year and the next two years", () => {
+    expect(interviewDateError("2025-12-02", today)).toBeNull();
+    expect(interviewDateError("2028-12-01", today)).toBeNull();
+    expect(interviewDateError("2024-11-30", today)).toBe(MSG.interviewDateOutOfRange);
+    expect(interviewDateError("2029-01-05", today)).toBe(MSG.interviewDateOutOfRange);
+  });
+
+  it("only includes the date when the form sent it", () => {
+    const withDate = validateTargetJob({ ...valid, interviewDate: " 2026-12-15 " }, { today });
+    const cleared = validateTargetJob({ ...valid, interviewDate: "" }, { today });
+    const without = validateTargetJob(valid, { today });
+
+    expect(withDate.ok && withDate.data.interviewDate).toBe("2026-12-15");
+    expect(cleared.ok && cleared.data.interviewDate).toBe("");
+    expect(without.ok && "interviewDate" in without.data).toBe(false);
+
+    const invalid = validateTargetJob({ ...valid, interviewDate: "2026-02-30" }, { today });
+    expect(!invalid.ok && invalid.fieldErrors.interviewDate).toBe(MSG.interviewDateInvalid);
   });
 });

@@ -116,6 +116,43 @@ describe("FeedbackReportPanel", () => {
     expect(await screen.findByText(report.summary)).toBeTruthy();
   });
 
+  // Interview readiness (Issue #34) reloads when the report's status changes.
+  it("reports the report's status as it loads and generates", async () => {
+    stubFetch(
+      reply(200, feedback("not_generated")),
+      reply(200, feedback("ready", { report }))
+    );
+    const onFeedbackStatus = vi.fn();
+
+    render(
+      <FeedbackReportPanel
+        sessionId="session-1"
+        sessionStatus="COMPLETED"
+        onFeedbackStatus={onFeedbackStatus}
+      />
+    );
+
+    expect(await screen.findByText(report.summary)).toBeTruthy();
+    expect(onFeedbackStatus).toHaveBeenNthCalledWith(1, null);
+    expect(onFeedbackStatus).toHaveBeenLastCalledWith("ready");
+  });
+
+  it("reports an error status when the report can't be loaded", async () => {
+    stubFetch(new Error("network down"));
+    const onFeedbackStatus = vi.fn();
+
+    render(
+      <FeedbackReportPanel
+        sessionId="session-1"
+        sessionStatus="COMPLETED"
+        onFeedbackStatus={onFeedbackStatus}
+      />
+    );
+
+    expect(await screen.findByText(FEEDBACK_MESSAGES.loadError)).toBeTruthy();
+    expect(onFeedbackStatus).toHaveBeenLastCalledWith("error");
+  });
+
   it.each(["ACTIVE", "PAUSED"] as const)(
     "doesn't request anything for an interview that is %s",
     async (sessionStatus) => {

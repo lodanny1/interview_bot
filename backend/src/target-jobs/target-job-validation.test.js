@@ -80,3 +80,40 @@ describe("validateTargetJob", () => {
     assert.equal(validateTargetJob(undefined).ok, false);
   });
 });
+
+// Interview Readiness Summary (Issue #34): the optional interview date.
+describe("validateTargetJob interview date", () => {
+  const today = new Date("2026-12-02T18:00:00.000Z");
+
+  function withDate(interviewDate) {
+    return validateTargetJob({ ...VALID, interviewDate }, { today });
+  }
+
+  it("accepts a real date and leaves the field out when it wasn't sent", () => {
+    assert.equal(withDate("2026-12-15").data.interviewDate, "2026-12-15");
+    assert.equal(withDate(" 2026-12-15 ").data.interviewDate, "2026-12-15");
+    assert.equal("interviewDate" in validateTargetJob(VALID, { today }).data, false);
+  });
+
+  it("treats an empty date as clearing it", () => {
+    assert.equal(withDate("").data.interviewDate, null);
+    assert.equal(withDate("   ").data.interviewDate, null);
+    assert.equal(withDate(null).data.interviewDate, null);
+  });
+
+  it("rejects dates that aren't real calendar dates", () => {
+    for (const value of ["2026-02-30", "2026-13-01", "12/15/2026", "2026-12-5", "tomorrow", 20261215, {}]) {
+      const result = withDate(value);
+
+      assert.equal(result.ok, false, String(value));
+      assert.equal(result.fieldErrors.interviewDate, MESSAGES.interviewDateInvalid);
+    }
+  });
+
+  it("allows past dates within a year and future dates within two years", () => {
+    assert.equal(withDate("2025-12-02").ok, true);
+    assert.equal(withDate("2028-12-01").ok, true);
+    assert.equal(withDate("2024-11-30").fieldErrors.interviewDate, MESSAGES.interviewDateOutOfRange);
+    assert.equal(withDate("2029-01-05").fieldErrors.interviewDate, MESSAGES.interviewDateOutOfRange);
+  });
+});

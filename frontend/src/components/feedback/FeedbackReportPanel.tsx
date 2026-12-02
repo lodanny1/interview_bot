@@ -20,6 +20,7 @@ import {
   parseFeedbackResponse,
   unavailableMessage,
   type FeedbackReport,
+  type FillerMetrics,
   type InterviewFeedback,
   type QuestionFeedback,
 } from "@/lib/feedback/feedback-state";
@@ -34,6 +35,7 @@ interface FeedbackReportPanelProps {
   // Called with the per-question feedback once a report is ready (Issue #31),
   // and with [] whenever there isn't one.
   onQuestionFeedback?: (questions: QuestionFeedback[]) => void;
+  onFillerMetrics?: (metrics: FillerMetrics | null) => void;
 }
 
 type PanelState =
@@ -72,6 +74,7 @@ export function FeedbackReportPanel({
   sessionStatus,
   pollIntervalMs = 3000,
   onQuestionFeedback,
+  onFillerMetrics,
 }: FeedbackReportPanelProps) {
   const [state, setState] = useState<PanelState>({ phase: "loading" });
   const [request, setRequest] = useState<Request>({ attempt: 0, generate: false });
@@ -83,6 +86,16 @@ export function FeedbackReportPanel({
     state.phase === "loaded" && state.feedback.status === "ready" && state.feedback.report
       ? state.feedback.report.questions
       : null;
+
+  const readyFillers =
+    state.phase === "loaded" &&
+    state.feedback.status === "ready"
+      ? state.feedback.report?.fillerMetrics ?? null
+      : null;
+
+  useEffect(() => {
+    onFillerMetrics?.(readyFillers);
+  }, [readyFillers, onFillerMetrics]);
 
   useEffect(() => {
     onQuestionFeedback?.(readyQuestions ?? []);

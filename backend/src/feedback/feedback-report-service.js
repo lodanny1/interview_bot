@@ -22,8 +22,16 @@
 
 const aiService = require("../ai/ai-service");
 
+const {
+  buildSpokenEvidence,
+  buildFillerPrompt,
+  calculateFillerMetrics,
+} = require("./filler-analysis");
+
+const MAX_FILLER_PROMPT_CHARS = 40000;
+
 // 2 adds per-question feedback (Issue #31).
-const REPORT_VERSION = 2;
+const REPORT_VERSION = 3;
 
 // Below these, a report would be guesswork.
 const MIN_ANSWERED_QUESTIONS = 1;
@@ -471,6 +479,19 @@ function createFeedbackReportService({
 } = {}) {
   async function generateFeedbackReport({ session, messages }) {
     const evidence = buildEvidence(messages);
+    const spokenEvidence = buildSpokenEvidence(messages);
+    const spokenWordCount = spokenEvidence.reduce(
+      (total, answer) => total + answer.words.length,
+      0
+    );
+
+    const fillerPrompt = spokenWordCount >= 5
+      ? buildFillerPrompt(spokenEvidence)
+      : "";
+
+    const canAnalyzeFillers =
+      fillerPrompt.length > 0 &&
+      fillerPrompt.length <= MAX_FILLER_PROMPT_CHARS;
     const problem = evidenceProblem(evidence);
 
     if (problem) {
@@ -482,8 +503,14 @@ function createFeedbackReportService({
     try {
       response = await converse({
         systemPrompt: buildSystemPrompt(),
-        messages: [{ role: "user", content: buildUserPrompt({ session, evidence }) }],
-        maxTokens: Math.min(
+        messages: [{
+          role: "user",
+          content: [
+            buildUserPrompt({ session, evidence }),
+            canAnalyzeFillers ? fillerPrompt : "",
+          ].filter(Boolean).join("\\n\\n"),
+        }],
+        maxTokens: (canAnalyzeFillers ? 2000 : 0) + Math.min(
           BASE_MAX_TOKENS + TOKENS_PER_QUESTION * evidence.questionsAnswered,
           MAX_RESPONSE_TOKENS
         ),
@@ -493,7 +520,8 @@ function createFeedbackReportService({
       return { status: "failed", reason: "ai_unavailable" };
     }
 
-    const result = validateReport(parseJsonObject(response?.text), evidence);
+    const rawReport = parseJsonObject(response?.text);
+    const result = validateReport(rawReport, evidence);
 
     if (!result.ok) {
       if (result.reason === "insufficient_evidence") {
@@ -504,7 +532,20 @@ function createFeedbackReportService({
       return { status: "failed", reason: result.reason };
     }
 
-    return { status: "ready", report: result.report };
+    const fillerMetrics = fillerPrompt.length > MAX_FILLER_PROMPT_CHARS
+      ? { status: "unavailable", reason: "transcript_too_long" }
+      : calculateFillerMetrics(
+          rawReport?.fillerOccurrences,
+          spokenEvidence
+        );
+
+    return {
+      status: "ready",
+      report: {
+        ...result.report,
+        fillerMetrics,
+      },
+    };
   }
 
   return { generateFeedbackReport };

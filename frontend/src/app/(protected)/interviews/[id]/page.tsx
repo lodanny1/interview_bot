@@ -17,7 +17,11 @@ import {
 
 import { FeedbackReportPanel } from "@/components/feedback/FeedbackReportPanel";
 import { QuestionFeedbackList } from "@/components/feedback/QuestionFeedbackList";
-import type { QuestionFeedback } from "@/lib/feedback/feedback-state";
+import type {
+  QuestionFeedback,
+  FillerMetrics,
+} from "@/lib/feedback/feedback-state";
+import FillerMetric from "@/components/feedback/FillerMetric";
 import { cn } from "@/lib/utils";
 
 import SpeechAnalysisCard from "@/components/feedback/SpeechAnalysisCard";
@@ -56,6 +60,9 @@ export default function InterviewHistoryDetailPage() {
   // Per Question Feedback (Issue #31); filled in by the feedback panel.
   const [questionFeedback, setQuestionFeedback] =
     useState<QuestionFeedback[]>([]);
+
+  const [fillerMetrics, setFillerMetrics] =
+    useState<FillerMetrics | null>(null);
 
   useEffect(() => {
     if (!sessionId) {
@@ -292,12 +299,16 @@ export default function InterviewHistoryDetailPage() {
             </dl>
           </div>
 
-          <SpeechAnalysisCard metrics={speechMetrics} />
+          <SpeechAnalysisCard
+            metrics={speechMetrics}
+            fillerWords={<FillerMetric result={fillerMetrics} />}
+          />
 
           <FeedbackReportPanel
             sessionId={session.id}
             sessionStatus={session.status}
             onQuestionFeedback={setQuestionFeedback}
+            onFillerMetrics={setFillerMetrics}
           />
         </aside>
       </div>

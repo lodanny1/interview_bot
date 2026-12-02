@@ -50,7 +50,22 @@ export interface QuestionFeedback {
   improvement: string;
 }
 
+// Issue #26: AI-assisted filler-word analysis.
+export interface FillerMetricsData {
+  totalFillers: number;
+  fillerWordCount: number;
+  wordCount: number;
+  fillerPercentage: number;
+  breakdown: { word: string; count: number }[];
+}
+
+export type FillerMetrics =
+  | { status: "ready"; data: FillerMetricsData }
+  | { status: "unavailable"; reason: string }
+  | { status: "failed"; reason: string };
+
 export interface FeedbackReport {
+  fillerMetrics?: FillerMetrics;
   overallScore: number;
   summary: string;
   categories: FeedbackCategory[];
@@ -186,12 +201,111 @@ function compact<T>(items: unknown, parse: (raw: unknown) => T | null): T[] {
   return Array.isArray(items) ? items.map(parse).filter((item): item is T => item !== null) : [];
 }
 
+function parseFillerMetrics(raw: unknown): FillerMetrics {
+  const failed: FillerMetrics = {
+    status: "failed",
+    reason: "invalid_data",
+  };
+
+  if (raw === undefined || raw === null) {
+    return {
+      status: "unavailable",
+      reason: "not_generated",
+    };
+  }
+
+  if (!isRecord(raw)) return failed;
+
+  if (raw.status === "unavailable" || raw.status === "failed") {
+    return {
+      status: raw.status,
+      reason: typeof raw.reason === "string"
+        ? raw.reason
+        : "unknown",
+    };
+  }
+
+  if (raw.status !== "ready" || !isRecord(raw.data)) {
+    return failed;
+  }
+
+  const {
+    totalFillers,
+    fillerWordCount,
+    wordCount,
+    fillerPercentage,
+    breakdown,
+  } = raw.data;
+
+  if (
+    typeof totalFillers !== "number" ||
+    !Number.isInteger(totalFillers) ||
+    totalFillers < 0 ||
+    typeof fillerWordCount !== "number" ||
+    !Number.isInteger(fillerWordCount) ||
+    fillerWordCount < totalFillers ||
+    typeof wordCount !== "number" ||
+    !Number.isInteger(wordCount) ||
+    wordCount <= 0 ||
+    fillerWordCount > wordCount ||
+    typeof fillerPercentage !== "number" ||
+    fillerPercentage < 0 ||
+    fillerPercentage > 100 ||
+    !Number.isFinite(fillerPercentage) ||
+    !Array.isArray(breakdown)
+  ) {
+    return failed;
+  }
+
+  const entries: FillerMetricsData["breakdown"] = [];
+
+  for (const item of breakdown) {
+    if (
+      !isRecord(item) ||
+      typeof item.word !== "string" ||
+      !item.word.trim() ||
+      typeof item.count !== "number" ||
+      !Number.isInteger(item.count) ||
+      item.count <= 0
+    ) {
+      return failed;
+    }
+
+    entries.push({
+      word: item.word,
+      count: item.count,
+    });
+  }
+
+  if (
+    entries.reduce((sum, item) => sum + item.count, 0)
+      !== totalFillers ||
+    Math.abs(
+      fillerPercentage - (fillerWordCount / wordCount) * 100
+    ) > 0.051
+  ) {
+    return failed;
+  }
+
+  return {
+    status: "ready",
+    data: {
+      totalFillers,
+      fillerWordCount,
+      wordCount,
+      fillerPercentage,
+      breakdown: entries,
+    },
+  };
+}
+
 export function parseFeedbackReport(raw: unknown): FeedbackReport | null {
   if (!isRecord(raw) || !isScore(raw.overallScore) || typeof raw.summary !== "string") {
     return null;
   }
 
   return {
+    fillerMetrics: parseFillerMetrics(raw.fillerMetrics),
     overallScore: raw.overallScore,
     summary: raw.summary,
     categories: compact(raw.categories, parseCategory),

@@ -9,6 +9,10 @@ export const TARGET_JOB_LIMITS = {
   descriptionMinChars: 50,
   descriptionMinWords: 15,
   descriptionMaxChars: 10000,
+  // Interview Readiness Summary (Issue #34): how far back or ahead the
+  // optional interview date can be.
+  interviewDatePastDays: 366,
+  interviewDateFutureDays: 731,
 } as const;
 
 export interface TargetJobInput {
@@ -16,6 +20,9 @@ export interface TargetJobInput {
   // Optional; empty string when not given.
   company: string;
   description: string;
+  // Optional real interview date, "YYYY-MM-DD" (Issue #34). Only set when the
+  // form sent the field; "" clears a saved date.
+  interviewDate?: string;
 }
 
 export type TargetJobFieldErrors = Partial<Record<keyof TargetJobInput, string>>;
@@ -35,6 +42,9 @@ export const TARGET_JOB_VALIDATION_MESSAGES = {
   descriptionTooLong: `The job description must be ${TARGET_JOB_LIMITS.descriptionMaxChars.toLocaleString("en-US")} characters or fewer. Remove extra sections like company benefits.`,
   descriptionUnreadable:
     "We couldn't read that as a job description. Paste the text from the job posting.",
+  interviewDateInvalid: "Enter the interview date as a real date (YYYY-MM-DD).",
+  interviewDateOutOfRange:
+    "The interview date must be within the past year or the next two years.",
 } as const;
 
 const MSG = TARGET_JOB_VALIDATION_MESSAGES;
@@ -66,11 +76,60 @@ function looksUnreadable(text: string): boolean {
   return visible.length > 0 && letters / visible.length < 0.5;
 }
 
-export function validateTargetJob(input: {
-  jobTitle?: unknown;
-  company?: unknown;
-  description?: unknown;
-}): TargetJobValidationResult {
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Days since 1970-01-01 for a YYYY-MM-DD date, or null when it isn't a real
+// calendar date (for example 2026-02-30).
+function dayNumber(value: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+
+  const [year, month, day] = match.slice(1).map(Number);
+  const time = Date.UTC(year, month - 1, day);
+  const date = new Date(time);
+
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return Math.round(time / DAY_MS);
+}
+
+// The optional interview date (Issue #34). Returns the message for an invalid
+// date, or null when it's fine. Empty means "no date".
+export function interviewDateError(value: unknown, today: Date = new Date()): string | null {
+  const text = asTrimmedString(value);
+  if (!text) return null;
+
+  const day = dayNumber(text);
+  if (day === null) return MSG.interviewDateInvalid;
+
+  // A day of slack on each side, because "today" depends on the time zone.
+  const todayDay = Math.floor(today.getTime() / DAY_MS);
+
+  if (
+    day < todayDay - TARGET_JOB_LIMITS.interviewDatePastDays - 1 ||
+    day > todayDay + TARGET_JOB_LIMITS.interviewDateFutureDays + 1
+  ) {
+    return MSG.interviewDateOutOfRange;
+  }
+
+  return null;
+}
+
+export function validateTargetJob(
+  input: {
+    jobTitle?: unknown;
+    company?: unknown;
+    description?: unknown;
+    interviewDate?: unknown;
+  },
+  { today = new Date() }: { today?: Date } = {}
+): TargetJobValidationResult {
   const jobTitle = asTrimmedString(input.jobTitle);
   const company = asTrimmedString(input.company);
   const description = normalizeDescription(input.description);
@@ -102,9 +161,24 @@ export function validateTargetJob(input: {
     fieldErrors.description = MSG.descriptionTooShort;
   }
 
+  const hasInterviewDate = Object.prototype.hasOwnProperty.call(input, "interviewDate");
+  const dateError = hasInterviewDate ? interviewDateError(input.interviewDate, today) : null;
+
+  if (dateError) {
+    fieldErrors.interviewDate = dateError;
+  }
+
   if (Object.keys(fieldErrors).length > 0) {
     return { ok: false, fieldErrors };
   }
 
-  return { ok: true, data: { jobTitle, company, description } };
+  return {
+    ok: true,
+    data: {
+      jobTitle,
+      company,
+      description,
+      ...(hasInterviewDate && { interviewDate: asTrimmedString(input.interviewDate) }),
+    },
+  };
 }

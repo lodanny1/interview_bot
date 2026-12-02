@@ -1,4 +1,5 @@
 import { ArrowRight } from "lucide-react";
+import { ReadinessOverview } from "@/components/readiness/ReadinessOverview";
 import { mockSkills, mockReports } from "@/lib/mock-data";
 
 export default function ProgressPage() {
@@ -13,6 +14,10 @@ export default function ProgressPage() {
           Earn badges, hit milestones, and track your progress
         </p>
       </div>
+
+      {/* Interview Readiness Summary (Issue #34): real data. The sections
+          below are still mock data (#36/#37). */}
+      <ReadinessOverview />
 
       <div className="flex gap-8">
         {/* Left Column */}

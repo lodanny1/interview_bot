@@ -1,11 +1,15 @@
 const { createPool } = require("../db/postgres");
 
+// interview_date (Issue #34, migration 011) is returned as a plain
+// "YYYY-MM-DD" string. pg would otherwise turn a DATE into a JavaScript Date at
+// local midnight, which can shift the day depending on the server's time zone.
 const COLUMNS = `
   id,
   user_id,
   job_title,
   company,
   description,
+  to_char(interview_date, 'YYYY-MM-DD') AS interview_date,
   created_at,
   updated_at
 `;
@@ -66,6 +70,7 @@ async function createTargetJob({
   jobTitle,
   company = null,
   description,
+  interviewDate = null,
 }) {
   if (!userId) throw new Error("userId is required");
 
@@ -78,12 +83,13 @@ async function createTargetJob({
           user_id,
           job_title,
           company,
-          description
+          description,
+          interview_date
         )
-        VALUES ($1, $2, $3, $4)
+        VALUES ($1, $2, $3, $4, $5::date)
         RETURNING ${COLUMNS}
       `,
-      [userId, jobTitle, company, description]
+      [userId, jobTitle, company, description, interviewDate]
     );
 
     return result.rows[0];
@@ -92,16 +98,35 @@ async function createTargetJob({
   }
 }
 
-async function updateTargetJobById({ userId, targetJobId, jobTitle, company = null, description }) {
+// interviewDate: a "YYYY-MM-DD" string, null to clear it, or undefined to keep
+// the saved date (for example when setup updates the job, Issue #34).
+async function updateTargetJobById({
+  userId,
+  targetJobId,
+  jobTitle,
+  company = null,
+  description,
+  interviewDate,
+}) {
   if (!userId || !targetJobId) throw new Error("userId and targetJobId are required");
   const pool = await createPool();
   try {
     const result = await pool.query(
       `UPDATE target_jobs
-       SET job_title = $3, company = $4, description = $5, updated_at = CURRENT_TIMESTAMP
+       SET job_title = $3, company = $4, description = $5,
+           interview_date = CASE WHEN $6::boolean THEN $7::date ELSE interview_date END,
+           updated_at = CURRENT_TIMESTAMP
        WHERE id = $1 AND user_id = $2
        RETURNING ${COLUMNS}`,
-      [targetJobId, userId, jobTitle, company, description]
+      [
+        targetJobId,
+        userId,
+        jobTitle,
+        company,
+        description,
+        interviewDate !== undefined,
+        interviewDate ?? null,
+      ]
     );
     return result.rows[0] || null;
   } finally {

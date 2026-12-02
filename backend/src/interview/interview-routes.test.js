@@ -1350,3 +1350,109 @@ test("sessions started before prompt_input existed keep the basic prompt input",
     server.close();
   }
 });
+
+// Interview Readiness Summary (Issue #34): a target job picked in setup
+// attaches the practice session to that job's interview.
+async function startAttachServer({ jobs }) {
+  const calls = { created: null, lookups: [] };
+
+  const router = createInterviewRouter({
+    requireActiveUser: activeAuth(),
+    repository: {
+      createInterviewSession: async (input) => {
+        calls.created = input;
+        return { id: "session-attach", title: input.title, mode: input.mode, status: "ACTIVE" };
+      },
+      addInterviewMessage: async (input) => ({
+        id: "message-1",
+        role: input.role,
+        content: input.content,
+        created_at: "2026-12-02T08:00:00.000Z",
+      }),
+    },
+    aiService: {
+      generateOpeningQuestion: async () => ({ text: "Tell me about yourself." }),
+    },
+    getTargetJob: async () => Object.values(jobs)[0] || null,
+    getTargetJobById: async (userId, id) => {
+      calls.lookups.push([userId, id]);
+      return jobs[id] || null;
+    },
+    knowledgeService: interviewKnowledge,
+    logger: { error: () => {} },
+  });
+
+  const { server, baseUrl } = await startTestServer(router);
+  return { server, baseUrl, calls };
+}
+
+const ATTACH_JOB_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+
+test("POST /interviews attaches the session to the target job picked in setup", async () => {
+  const { server, baseUrl, calls } = await startAttachServer({
+    jobs: { [ATTACH_JOB_ID]: { ...AMAZON_INTERN_JOB, id: ATTACH_JOB_ID } },
+  });
+
+  try {
+    const { status } = await postJson(baseUrl, "/interviews", {
+      goal: "specific",
+      title: "Amazon practice",
+      focusArea: "behavioral",
+      mode: "text",
+      roleLevel: "intern",
+      targetJobId: ATTACH_JOB_ID,
+    });
+
+    assert.equal(status, 201);
+    assert.deepEqual(calls.lookups, [["user-123", ATTACH_JOB_ID]]);
+    assert.equal(calls.created.targetJobId, ATTACH_JOB_ID);
+  } finally {
+    server.close();
+  }
+});
+
+test("POST /interviews doesn't attach general practice, even with a target job id", async () => {
+  const { server, baseUrl, calls } = await startAttachServer({
+    jobs: { [ATTACH_JOB_ID]: { ...AMAZON_INTERN_JOB, id: ATTACH_JOB_ID } },
+  });
+
+  try {
+    const { status } = await postJson(baseUrl, "/interviews", {
+      goal: "general",
+      title: "General practice",
+      focusArea: "behavioral",
+      mode: "text",
+      roleLevel: "entry",
+      targetJobId: ATTACH_JOB_ID,
+    });
+
+    assert.equal(status, 201);
+    assert.equal(calls.created.targetJobId, null);
+  } finally {
+    server.close();
+  }
+});
+
+test("POST /interviews doesn't attach when no target job was picked", async () => {
+  const { server, baseUrl, calls } = await startAttachServer({
+    jobs: { [ATTACH_JOB_ID]: { ...AMAZON_INTERN_JOB, id: ATTACH_JOB_ID } },
+  });
+
+  try {
+    const { status } = await postJson(baseUrl, "/interviews", {
+      goal: "specific",
+      title: "Latest job practice",
+      focusArea: "behavioral",
+      mode: "text",
+      roleLevel: "intern",
+    });
+
+    assert.equal(status, 201);
+    // The latest target job still tailors the questions, but only an explicit
+    // pick attaches the practice to an interview date.
+    assert.equal(calls.created.promptInput.company, "Amazon");
+    assert.equal(calls.created.targetJobId, null);
+  } finally {
+    server.close();
+  }
+});

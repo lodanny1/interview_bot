@@ -19,9 +19,11 @@ import { FeedbackReportPanel } from "@/components/feedback/FeedbackReportPanel";
 import { QuestionFeedbackList } from "@/components/feedback/QuestionFeedbackList";
 import type {
   QuestionFeedback,
+  FeedbackStatus,
   FillerMetrics,
 } from "@/lib/feedback/feedback-state";
 import FillerMetric from "@/components/feedback/FillerMetric";
+import { ReadinessSummaryCard } from "@/components/readiness/ReadinessSummaryCard";
 import { cn } from "@/lib/utils";
 
 import SpeechAnalysisCard from "@/components/feedback/SpeechAnalysisCard";
@@ -63,6 +65,11 @@ export default function InterviewHistoryDetailPage() {
 
   const [fillerMetrics, setFillerMetrics] =
     useState<FillerMetrics | null>(null);
+
+  // Interview Readiness Summary (Issue #34) reloads when the report's
+  // status changes; filled in by the feedback panel.
+  const [feedbackStatus, setFeedbackStatus] =
+    useState<FeedbackStatus | "error" | null>(null);
 
   useEffect(() => {
     if (!sessionId) {
@@ -309,6 +316,13 @@ export default function InterviewHistoryDetailPage() {
             sessionStatus={session.status}
             onQuestionFeedback={setQuestionFeedback}
             onFillerMetrics={setFillerMetrics}
+            onFeedbackStatus={setFeedbackStatus}
+          />
+
+          <ReadinessSummaryCard
+            sessionId={session.id}
+            sessionStatus={session.status}
+            feedbackStatus={feedbackStatus}
           />
         </aside>
       </div>

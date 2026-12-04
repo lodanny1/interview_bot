@@ -50,6 +50,8 @@ const { createTranscribePresigner } = require("./transcription/transcribe-presig
 const { createFeedbackReportRouter } = require("./feedback/feedback-report-routes");
 const feedbackReportRepository = require("./feedback/feedback-report-repository");
 const { createFeedbackReportService } = require("./feedback/feedback-report-service");
+const { createScheduledInterviewRouter } = require("./calendar/scheduled-interview-routes");
+const scheduledInterviewRepository = require("./calendar/scheduled-interview-repository");
 
 const app = express();
 app.disable("x-powered-by");
@@ -533,6 +535,14 @@ app.use(
     interviewRepository,
     feedbackRepository: feedbackReportRepository,
     feedbackService: createFeedbackReportService(),
+  })
+);
+
+// Manage Interview Calendar (Issue #43).
+app.use(
+  createScheduledInterviewRouter({
+    requireActiveUser,
+    scheduledInterviewRepository,
   })
 );
 

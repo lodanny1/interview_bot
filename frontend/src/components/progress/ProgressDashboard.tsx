@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { ProgressReport } from "../../types/progress";
 import { delta, fillersPerMinute, previousValue, sortByDate } from "../../lib/progress/progress-metrics";
 import styles from "./progress.module.css";
@@ -41,22 +41,13 @@ function List({ title, items }: { title: string; items: { title: string; detail:
 
 export default function ProgressDashboard({ reports }: { reports: ProgressReport[] }) {
   const ordered = sortByDate(reports);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
-
-  // Restore the selection from ?report= so it survives refresh and shared links.
-  useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("report");
-    if (!id) return;
-    if (reports.some((r) => r.id === id)) setSelectedId(id);
-    else setInvalid(true);
-  }, [reports]);
+  // The selection lives in ?report= so it survives refresh and shared links.
+  const selectedId = useSearchParams().get("report");
+  const invalid = selectedId !== null && !reports.some((r) => r.id === selectedId);
 
   const current = ordered.find((r) => r.id === selectedId) ?? ordered[ordered.length - 1];
 
   function select(id: string) {
-    setSelectedId(id);
-    setInvalid(false);
     const url = new URL(window.location.href);
     url.searchParams.set("report", id);
     window.history.replaceState(null, "", url);

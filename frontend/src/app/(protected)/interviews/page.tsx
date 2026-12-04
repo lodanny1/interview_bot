@@ -1,5 +1,7 @@
 "use client";
 
+import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
+
 import {
   useEffect,
   useMemo,
@@ -124,18 +126,11 @@ export default function InterviewsPage() {
     }, [sessions, search]);
 
   return (
-    <div className="p-8">
-      <div className="mb-2 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">
-            Interviews
-          </h1>
-
-          <p className="text-sm text-gray-500">
-            View practice interview sessions
-          </p>
-        </div>
-
+    <PageContainer>
+      <PageHeader
+        title="Interviews"
+        subtitle="View practice interview sessions"
+        aside={
         <div className="flex items-center gap-1 rounded-lg border border-gray-200 p-1">
           <button
             type="button"
@@ -167,9 +162,10 @@ export default function InterviewsPage() {
             <LayoutGrid className="h-4 w-4" />
           </button>
         </div>
-      </div>
+        }
+      />
 
-      <div className="relative mb-6 mt-4">
+      <div className="relative w-full max-w-sm">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
 
         <input
@@ -227,7 +223,7 @@ export default function InterviewsPage() {
             }
           />
         ))}
-    </div>
+    </PageContainer>
   );
 }
 

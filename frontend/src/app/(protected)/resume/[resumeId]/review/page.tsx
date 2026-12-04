@@ -2,6 +2,7 @@
 // Shows one resume's extracted information so the user can correct and
 // confirm it.
 
+import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -40,21 +41,20 @@ export default async function ResumeReviewPage({
   }
 
   return (
-    <div className="w-full max-w-3xl p-10">
+    <PageContainer>
+      <div>
       <Link
         href={RESUME_PATH}
-        className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-link hover:text-link-hover"
+        className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-link hover:text-link-hover"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Back to resumes
       </Link>
 
-      <header className="mb-8">
-        <h1 className="mb-2 text-4xl font-bold tracking-tight text-primary">
-          Review Resume
-        </h1>
-
-        <p className="text-lg text-tertiary">
+      <PageHeader
+        title="Review Resume"
+        subtitle={
+          <>
           Check what Interview Bot found in{" "}
           {loaded.ok ? (
             <span className="font-medium text-secondary">{loaded.review.fileName}</span>
@@ -63,8 +63,10 @@ export default async function ResumeReviewPage({
           )}{" "}
           and correct anything that&apos;s wrong, so your practice interviews
           use accurate information.
-        </p>
-      </header>
+          </>
+        }
+      />
+      </div>
 
       {loaded.ok ? (
         <ResumeReview initialReview={loaded.review} />
@@ -81,6 +83,6 @@ export default async function ResumeReviewPage({
           </p>
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 }

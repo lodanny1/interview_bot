@@ -1,5 +1,7 @@
 "use client";
 
+import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
+
 import {
   useEffect,
   useState,
@@ -149,10 +151,10 @@ export default function InterviewHistoryDetailPage() {
 
   if (error || !session) {
     return (
-      <div className="p-8">
+      <PageContainer>
         <Link
           href="/interviews"
-          className="mb-6 inline-flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
+          className="inline-flex items-center gap-2 self-start text-sm text-gray-600 hover:text-gray-900"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to interviews
@@ -167,7 +169,7 @@ export default function InterviewHistoryDetailPage() {
             {error}
           </p>
         </div>
-      </div>
+      </PageContainer>
     );
   }
 
@@ -176,16 +178,16 @@ export default function InterviewHistoryDetailPage() {
   const speechMetrics = computeSpeechMetrics(getCandidateWords(session));
 
   return (
-    <div className="mx-auto max-w-6xl p-8">
+    <PageContainer>
       <Link
         href="/interviews"
-        className="mb-6 inline-flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
+        className="inline-flex items-center gap-2 self-start text-sm text-gray-600 hover:text-gray-900"
       >
         <ArrowLeft className="h-4 w-4" />
         Back to interviews
       </Link>
 
-      <div className="mb-8 flex items-start justify-between gap-6">
+      <div className="flex items-start justify-between gap-6">
         <div>
           <div className="mb-2 flex items-center gap-3">
             <ModeIcon
@@ -197,7 +199,7 @@ export default function InterviewHistoryDetailPage() {
             />
           </div>
 
-          <h1 className="text-2xl font-bold text-gray-900">
+          <h1 className="text-4xl font-bold tracking-tight text-primary">
             {session.title}
           </h1>
 
@@ -312,7 +314,7 @@ export default function InterviewHistoryDetailPage() {
           />
         </aside>
       </div>
-    </div>
+    </PageContainer>
   );
 }
 

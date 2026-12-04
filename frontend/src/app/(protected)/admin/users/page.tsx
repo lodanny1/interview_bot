@@ -1,3 +1,4 @@
+import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import AdminUsersClient, {
@@ -108,18 +109,13 @@ export default async function AdminUsersPage() {
   ).length;
 
   return (
-    <main className="p-10 w-full">
-      <div className="mb-10">
-        <h1 className="text-4xl font-bold tracking-tight text-primary">
-          User Administration
-        </h1>
+    <PageContainer>
+      <PageHeader
+        title="User Administration"
+        subtitle="Manage Interview Bot users, account status, and access tiers."
+      />
 
-        <p className="mt-2 text-tertiary">
-          Manage Interview Bot users, account status, and access tiers.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-4 gap-6 mb-8">
+      <div className="grid grid-cols-4 gap-6">
         <StatCard
           label="Total Users"
           value={users.length}
@@ -145,7 +141,7 @@ export default async function AdminUsersPage() {
         users={users}
         currentAdminId={currentUser.user.id}
       />
-    </main>
+    </PageContainer>
   );
 }
 

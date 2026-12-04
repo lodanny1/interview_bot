@@ -484,7 +484,7 @@ useEffect(() => {
 
   return (
     <div className="flex h-screen flex-col bg-app">
-      <div className="flex items-center justify-between gap-4 border-b border-line-subtle bg-card px-6 py-3">
+      <div className="flex items-center justify-between gap-4 border-b border-line-subtle bg-card px-4 py-4 md:px-10">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-tinted text-secondary">
             <MessageSquare className="size-5" />
@@ -563,7 +563,7 @@ useEffect(() => {
       {error && (
         <div
           role="alert"
-          className="mx-6 mt-3 rounded-lg border border-error bg-error-bg px-4 py-3 text-sm text-error-text"
+          className="mx-4 mt-4 md:mx-10 rounded-lg border border-error bg-error-bg px-4 py-3 text-sm text-error-text"
         >
 
           {error}
@@ -645,7 +645,7 @@ function TextMode({
 }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex-1 space-y-8 overflow-y-auto px-6 py-8">
+      <div className="flex-1 space-y-8 overflow-y-auto px-4 py-8 md:px-10">
         {messages.map((message) => {
           const isCandidate = message.role === "candidate";
 
@@ -702,7 +702,7 @@ function TextMode({
         <div ref={messagesEndRef} />
       </div>
 
-      <div className="px-6 pb-3 pt-2">
+      <div className="px-4 pb-6 pt-2 md:px-10">
         <div className="flex items-center gap-2 rounded-2xl border border-line bg-card px-4 py-2.5 transition-colors focus-within:border-input-focus">
           <input
             type="text"
@@ -993,7 +993,7 @@ function VoiceMode({
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex min-h-full flex-col items-center justify-center gap-6 px-6 py-8">
+      <div className="flex min-h-full flex-col items-center justify-center gap-6 px-4 py-8 md:px-10">
         <InterviewerSpeechPanel speech={speech} />
 
         <div className="flex h-24 items-center justify-center gap-[2px]" aria-hidden="true">
@@ -1095,7 +1095,7 @@ function AvatarMode({
         </div>
       </div>
 
-      <div className="border-t border-gray-200 p-4">
+      <div className="border-t border-gray-200 px-4 py-4 md:px-10">
         <div className="flex items-center gap-2 rounded-xl bg-gray-100 px-4 py-3">
           <input
             type="text"

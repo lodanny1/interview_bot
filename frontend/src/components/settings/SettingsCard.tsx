@@ -27,7 +27,7 @@ export function SettingsCard({
   return (
     <section
       aria-labelledby={titleId}
-      className="rounded-2xl border border-line-subtle bg-card p-5 pb-6"
+      className="rounded-2xl border border-line-subtle bg-card p-6 shadow-sm"
     >
       <header className="mb-4 flex items-center gap-3">
         <span

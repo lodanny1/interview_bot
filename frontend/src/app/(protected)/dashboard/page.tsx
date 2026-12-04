@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
 import Link from "next/link";
 import { cookies } from "next/headers";
 
@@ -110,11 +111,11 @@ export default async function DashboardPage() {
     "there";
 
   return (
-    <div className="p-10 w-full">
+    <PageContainer>
       {/* Header */}
-      <div className="flex items-start justify-between gap-6 mb-10">
+      <div className="flex items-start justify-between gap-6">
         <div>
-          <h1 className="text-5xl font-bold tracking-tight text-primary mb-2">
+          <h1 className="text-4xl font-bold tracking-tight text-primary mb-2">
             Welcome back, {firstName}.
           </h1>
 
@@ -146,7 +147,7 @@ export default async function DashboardPage() {
       </div>
 
       {/* Top Row */}
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-6 mb-10">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-6">
         <DailyGoalCard
           done={dailyGoal.done}
           target={dailyGoal.target}
@@ -180,7 +181,7 @@ export default async function DashboardPage() {
           ))}
         </div>
       </section>
-    </div>
+    </PageContainer>
   );
 }
 

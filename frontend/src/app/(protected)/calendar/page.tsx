@@ -1,5 +1,7 @@
 "use client";
 
+import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
+
 import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
 import { mockChecklist } from "@/lib/mock-data";
 
@@ -8,13 +10,10 @@ export default function CalendarPage() {
   const calendarDays = generateCalendarDays(2026, 4); // May 2026 (0-indexed)
 
   return (
-    <div className="p-8">
-      <div className="mb-2">
-        <h1 className="text-2xl font-bold text-gray-900">Calendar</h1>
-        <p className="text-sm text-gray-500">Log upcoming interview dates</p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Calendar" subtitle="Log upcoming interview dates" />
 
-      <div className="flex gap-8 mt-6">
+      <div className="flex gap-6">
         {/* Calendar */}
         <div className="flex-1">
           {/* Month Header */}
@@ -105,7 +104,7 @@ export default function CalendarPage() {
           </div>
         </div>
       </div>
-    </div>
+    </PageContainer>
   );
 }
 

@@ -1045,6 +1045,8 @@ function VoiceMode({
             void sendSpokenAnswer();
           }}
           onTypeInstead={typeInstead}
+          onRecordAgain={answer.start}
+          recordAgainDisabled={micDisabled}
         />
 
         {recordingNotice && (

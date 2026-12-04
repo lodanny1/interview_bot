@@ -50,6 +50,8 @@ const { createTranscribePresigner } = require("./transcription/transcribe-presig
 const { createFeedbackReportRouter } = require("./feedback/feedback-report-routes");
 const feedbackReportRepository = require("./feedback/feedback-report-repository");
 const { createFeedbackReportService } = require("./feedback/feedback-report-service");
+const { createProgressRouter } = require("./progress/progress-routes");
+const progressRepository = require("./progress/progress-repository");
 
 const app = express();
 app.disable("x-powered-by");
@@ -533,6 +535,14 @@ app.use(
     interviewRepository,
     feedbackRepository: feedbackReportRepository,
     feedbackService: createFeedbackReportService(),
+  })
+);
+
+// Performance Progress Tracking (Issue #36).
+app.use(
+  createProgressRouter({
+    requireActiveUser,
+    progressRepository,
   })
 );
 

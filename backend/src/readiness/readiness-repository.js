@@ -1,5 +1,5 @@
 // Storage for Interview Readiness Summary (Issue #34).
-// Columns and table: backend/sql/011_add_interview_readiness.sql
+// Columns and table: backend/sql/012_add_interview_readiness.sql
 //
 // Readiness only reads interview sessions and feedback reports. The one change
 // it makes to a session is which target job it is attached to, and only for

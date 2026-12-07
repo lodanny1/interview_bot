@@ -27,6 +27,11 @@ import { ReadinessSummaryCard } from "@/components/readiness/ReadinessSummaryCar
 import { cn } from "@/lib/utils";
 
 import SpeechAnalysisCard from "@/components/feedback/SpeechAnalysisCard";
+import {
+  RECOGNIZED_COPY,
+  RecognizedResponseDetails,
+} from "@/components/interview/RecognizedResponseDetails";
+import { summarizeRecognizedResponses } from "@/lib/speech/recognized-response";
 import { computeSpeechMetrics } from "@/lib/speech/metrics";
 import { getCandidateWords } from "@/lib/speech/session-words";
 
@@ -182,6 +187,11 @@ export default function InterviewHistoryDetailPage() {
   // No word timing yet (#23) => the card shows an "unavailable" state, not fake numbers.
   const speechMetrics = computeSpeechMetrics(getCandidateWords(session));
 
+  // Review Speech Transcript (Issue #24): spoken / edited counts for the transcript header.
+  const recognizedSummary = summarizeRecognizedResponses(session.messages, session.mode);
+  const showRecognizedSummary =
+    recognizedSummary.spoken > 0 || recognizedSummary.unavailable > 0;
+
   return (
     <div className="mx-auto max-w-6xl p-8">
       <Link
@@ -235,6 +245,12 @@ export default function InterviewHistoryDetailPage() {
               <p className="mt-1 text-sm text-gray-500">
                 Full conversation from this practice session.
               </p>
+
+              {showRecognizedSummary && (
+                <p className="mt-2 text-xs font-medium text-gray-600">
+                  {RECOGNIZED_COPY.summary(recognizedSummary)}
+                </p>
+              )}
             </div>
 
             <div className="space-y-6 p-6">
@@ -249,6 +265,7 @@ export default function InterviewHistoryDetailPage() {
                     <TranscriptMessage
                       key={message.id}
                       message={message}
+                      mode={session.mode}
                     />
                   )
                 )
@@ -332,8 +349,10 @@ export default function InterviewHistoryDetailPage() {
 
 function TranscriptMessage({
   message,
+  mode,
 }: {
   message: InterviewMessage;
+  mode: InterviewMode;
 }) {
   return (
     <div
@@ -371,6 +390,8 @@ function TranscriptMessage({
             ? "Interviewer"
             : "You"}
         </p>
+
+        <RecognizedResponseDetails message={message} mode={mode} />
       </div>
     </div>
   );

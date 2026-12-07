@@ -28,6 +28,14 @@ import type {
   InterviewMode,
 } from "@/types/interview";
 
+type SortKey = "mode" | "title" | "industry" | "role" | "duration" | "date";
+type SortDirection = "asc" | "desc";
+
+type SortConfig = {
+  key: SortKey;
+  direction: SortDirection;
+};
+
 export default function InterviewsPage() {
   const [view, setView] =
     useState<"list" | "grid">("list");
@@ -37,6 +45,11 @@ export default function InterviewsPage() {
 
   const [search, setSearch] =
     useState("");
+
+  const [sortConfig, setSortConfig] = useState<SortConfig>({
+    key: "date",
+    direction: "desc",
+  });
 
   const [loading, setLoading] =
     useState(true);
@@ -122,6 +135,50 @@ export default function InterviewsPage() {
             .includes(query)
       );
     }, [sessions, search]);
+
+      const handleSort = (key: SortKey) => {
+        setSortConfig((current) => ({
+          key,
+          direction:
+            current.key === key && current.direction === "asc"
+              ? "desc"
+              : "asc",
+        }));
+      };
+
+      const sortedSessions = useMemo(() => {
+        const sorted = [...filteredSessions];
+
+        sorted.sort((a, b) => {
+          let comparison = 0;
+
+          switch (sortConfig.key) {
+            case "mode":
+              comparison = a.mode.localeCompare(b.mode);
+              break;
+            case "title":
+              comparison = a.title.localeCompare(b.title);
+              break;
+            case "industry":
+              comparison = (a.industry ?? "").localeCompare(b.industry ?? "");
+              break;
+            case "role":
+              comparison = (a.role ?? "").localeCompare(b.role ?? "");
+              break;
+            case "duration":
+              comparison = a.durationMinutes - b.durationMinutes;
+              break;
+            case "date":
+              comparison =
+                new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime();
+              break;
+          }
+
+        return sortConfig.direction === "asc" ? comparison : -comparison;
+      });
+
+      return sorted;
+    }, [filteredSessions, sortConfig]);
 
   return (
     <div className="p-8">
@@ -217,14 +274,17 @@ export default function InterviewsPage() {
         (view === "list" ? (
           <ListView
             sessions={
-              filteredSessions
+              sortedSessions
             }
+            onSort={handleSort}
+            sortConfig={sortConfig}
           />
         ) : (
           <GridView
             sessions={
-              filteredSessions
+              sortedSessions
             }
+
           />
         ))}
     </div>
@@ -233,43 +293,23 @@ export default function InterviewsPage() {
 
 function ListView({
   sessions,
+  onSort,
+  sortConfig,
 }: {
   sessions: InterviewHistoryItem[];
+  onSort: (key: SortKey) => void;
+  sortConfig: SortConfig;
 }) {
   return (
     <div className="overflow-hidden rounded-xl border border-gray-200">
       <div className="grid grid-cols-7 gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3 text-xs font-medium uppercase text-gray-500">
         <span></span>
-
-        <span className="flex items-center gap-1">
-          Mode
-          <ArrowUpDown className="h-3 w-3" />
-        </span>
-
-        <span className="flex items-center gap-1">
-          Title
-          <ArrowUpDown className="h-3 w-3" />
-        </span>
-
-        <span className="flex items-center gap-1">
-          Industry
-          <ArrowUpDown className="h-3 w-3" />
-        </span>
-
-        <span className="flex items-center gap-1">
-          Role
-          <ArrowUpDown className="h-3 w-3" />
-        </span>
-
-        <span className="flex items-center gap-1">
-          Duration
-          <ArrowUpDown className="h-3 w-3" />
-        </span>
-
-        <span className="flex items-center gap-1">
-          Date
-          <ArrowUpDown className="h-3 w-3" />
-        </span>
+        <SortButton label="Mode" sortKey="mode" onSort={onSort} sortConfig={sortConfig}/>
+        <SortButton label="Title" sortKey="title" onSort={onSort} sortConfig={sortConfig}/>
+        <SortButton label="Industry" sortKey="industry" onSort={onSort} sortConfig={sortConfig}/>
+        <SortButton label="Role" sortKey="role" onSort={onSort} sortConfig={sortConfig}/>
+        <SortButton label="Duration" sortKey="duration" onSort={onSort} sortConfig={sortConfig}/>
+        <SortButton label="Date" sortKey="date" onSort={onSort} sortConfig={sortConfig}/>
       </div>
 
       {sessions.map((session) => (
@@ -311,6 +351,36 @@ function ListView({
         </Link>
       ))}
     </div>
+  );
+}
+
+function SortButton({
+  label,
+  sortKey,
+  onSort,
+  sortConfig,
+}: {
+  label: string;
+  sortKey: SortKey;
+  onSort: (key: SortKey) => void;
+  sortConfig: SortConfig;
+}) {
+  const selected = sortConfig.key === sortKey;
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSort(sortKey)}
+      aria-label={`Sort by ${label}`}
+      className="flex items-center gap-1 hover:text-gray-900"
+    >
+      {label}
+      {selected ? (
+        sortConfig.direction === "asc" ? "↑" : "↓"
+      ) : (
+        <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+      )}
+    </button>
   );
 }
 

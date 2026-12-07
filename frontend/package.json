@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1146.0",
+    "@mediapipe/tasks-vision": "^1.3.0",
     "aws-jwt-verify": "^5.2.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

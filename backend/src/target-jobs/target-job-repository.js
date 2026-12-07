@@ -1,6 +1,6 @@
 const { createPool } = require("../db/postgres");
 
-// interview_date (Issue #34, migration 011) is returned as a plain
+// interview_date (Issue #34, migration 012) is returned as a plain
 // "YYYY-MM-DD" string. pg would otherwise turn a DATE into a JavaScript Date at
 // local midnight, which can shift the day depending on the server's time zone.
 const COLUMNS = `

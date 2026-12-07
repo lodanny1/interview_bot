@@ -52,6 +52,8 @@ const feedbackReportRepository = require("./feedback/feedback-report-repository"
 const { createFeedbackReportService } = require("./feedback/feedback-report-service");
 const { createReadinessRouter } = require("./readiness/readiness-routes");
 const readinessRepository = require("./readiness/readiness-repository");
+const { createScheduledInterviewRouter } = require("./calendar/scheduled-interview-routes");
+const scheduledInterviewRepository = require("./calendar/scheduled-interview-repository");
 
 const app = express();
 app.disable("x-powered-by");
@@ -545,6 +547,14 @@ app.use(
     repository: readinessRepository,
     getTargetJobById,
     listTargetJobs,
+  })
+);
+
+// Manage Interview Calendar (Issue #43).
+app.use(
+  createScheduledInterviewRouter({
+    requireActiveUser,
+    scheduledInterviewRepository,
   })
 );
 

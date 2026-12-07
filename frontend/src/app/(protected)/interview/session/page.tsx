@@ -11,6 +11,10 @@ import { cn } from "@/lib/utils";
 
 import { InterviewerSpeechPanel } from "@/components/interview/InterviewerSpeechPanel";
 import { SpokenAnswerPanel } from "@/components/interview/SpokenAnswerPanel";
+import type { VisualMetrics } from "@/lib/visual-analysis/visual-metrics";
+import VisualAnalysisPanel, {
+  type CameraController,
+} from "@/components/interview/VisualAnalysisPanel";
 import { useInterviewerSpeech } from "@/lib/interview/use-interviewer-speech";
 import { useSpokenAnswer } from "@/lib/speech-to-text/use-spoken-answer";
 
@@ -586,7 +590,7 @@ useEffect(() => {
           />
         )}
 
-        {mode === "voice" && <VoiceMode
+        {(mode === "voice" || mode === "avatar") && <VoiceMode
           input={input}
           setInput={setInput}
           onSend={sendAnswer}
@@ -597,11 +601,10 @@ useEffect(() => {
           messages={messages}
           sessionId={sessionId ?? ""}
           questionMessageId={currentQuestionId}
+          visualEnabled={mode === "avatar"}
         />}
 
-        {mode === "avatar" && (
-          <AvatarMode input={input} setInput={setInput} onSend={handleSend} />
-        )}
+
       </div>
     </div>
   );
@@ -752,6 +755,7 @@ function TextMode({
 }
 
 function VoiceMode({
+  visualEnabled,
   input,
   sessionId,
   questionMessageId,
@@ -775,7 +779,18 @@ function VoiceMode({
   messages: InterviewMessage[];
   sessionId: string;
   questionMessageId: string;
+  visualEnabled?: boolean;
 }) {
+
+  const cameraRef = useRef<CameraController | null>(null);
+  const visualMetricsRef = useRef<VisualMetrics | null>(null);
+
+  const onCameraController = useCallback(
+    (controller: CameraController | null) => {
+      cameraRef.current = controller;
+    },
+    []
+  );
 
   const [recording, setRecording] = useState(false);
   const [recordingError, setRecordingError] = useState<string | null>(null);
@@ -917,8 +932,35 @@ function VoiceMode({
     sessionId,
     paused,
     ended,
-    onMicrophoneOpen: startRecorder,
-    onMicrophoneClose: stopRecorder,
+    onMicrophoneOpen: (stream) => {
+      visualMetricsRef.current = null;
+
+      if (visualEnabled) {
+        cameraRef.current?.startAnswer();
+      }
+
+      startRecorder(stream);
+    },
+    onMicrophoneClose: (keep) => {
+      if (visualEnabled && cameraRef.current) {
+        const metrics = cameraRef.current.finishAnswer();
+
+        visualMetricsRef.current =
+          keep && metrics.samples > 0 ? metrics : null;
+
+        if (
+          process.env.NODE_ENV === "development" &&
+          visualMetricsRef.current
+        ) {
+          console.info(
+            "[Visual analysis] Answer metrics:",
+            visualMetricsRef.current
+          );
+        }
+      }
+
+      stopRecorder(keep);
+    },
     onReview: (transcript, words) => {
       setInput(transcript);
       spokenWordsRef.current = words.length > 0 ? words : null;
@@ -979,6 +1021,7 @@ function VoiceMode({
     const saved = await onSend(spokenWordsRef.current ?? undefined);
 
     if (saved) {
+      visualMetricsRef.current = null;
       spokenWordsRef.current = null;
       setTyping(false);
       answer.reset();
@@ -986,6 +1029,7 @@ function VoiceMode({
   };
 
   const typeInstead = () => {
+    visualMetricsRef.current = null;
     spokenWordsRef.current = null;
     setTyping(true);
     answer.reset();
@@ -995,6 +1039,14 @@ function VoiceMode({
     <div className="h-full overflow-y-auto">
       <div className="flex min-h-full flex-col items-center justify-center gap-6 px-6 py-8">
         <InterviewerSpeechPanel speech={speech} />
+
+        {visualEnabled && (
+          <VisualAnalysisPanel
+            key={sessionId}
+            onController={onCameraController}
+            disabled={paused || ended}
+          />
+        )}
 
         <div className="flex h-24 items-center justify-center gap-[2px]" aria-hidden="true">
           {Array.from({
@@ -1045,6 +1097,8 @@ function VoiceMode({
             void sendSpokenAnswer();
           }}
           onTypeInstead={typeInstead}
+          onRecordAgain={answer.start}
+          recordAgainDisabled={micDisabled}
         />
 
         {recordingNotice && (
@@ -1078,7 +1132,7 @@ function VoiceMode({
   );
 }
 
-function AvatarMode({
+export function AvatarMode({
   input,
   setInput,
   onSend,

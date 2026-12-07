@@ -28,7 +28,7 @@ const SESSION_COLUMNS = `
 // promptInput and knowledgeSummary come from interview-knowledge.js (Issue
 // #16); the columns are added by backend/sql/007_add_interview_knowledge.sql.
 // targetJobId attaches the session to a target job's interview (Issue #34,
-// backend/sql/011_add_interview_readiness.sql). The caller must have checked
+// backend/sql/012_add_interview_readiness.sql). The caller must have checked
 // that the target job belongs to userId.
 async function createInterviewSession({
   userId,

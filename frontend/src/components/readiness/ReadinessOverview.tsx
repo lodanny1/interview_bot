@@ -60,7 +60,7 @@ export function ReadinessOverview() {
   }, [attempt]);
 
   return (
-    <section aria-labelledby="readiness-overview-heading" className="mb-8">
+    <section aria-labelledby="readiness-overview-heading">
       <div className="mb-4">
         <h2 id="readiness-overview-heading" className="text-lg font-semibold text-gray-900">
           {OVERVIEW_COPY.heading}

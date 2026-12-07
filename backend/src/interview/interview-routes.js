@@ -201,6 +201,16 @@ function createInterviewRouter({
         knowledgeService.knowledgeSummary(
           prepared.knowledge
         ),
+      // Interview Readiness Summary (Issue #34): a target job the user picked
+      // in setup attaches this practice to that job's interview. Only a job
+      // that was loaded for this user is used, never the id from the request.
+      targetJobId:
+        setup.goal === "specific" &&
+        setup.targetJobId &&
+        targetJob &&
+        targetJob.id === setup.targetJobId
+          ? targetJob.id
+          : null,
     };
   }
 
@@ -321,6 +331,8 @@ function createInterviewRouter({
             knowledgeSummary:
               knowledge.knowledgeSummary,
           }),
+          // Replaces the unchecked targetJobId from the request (Issue #34).
+          targetJobId: knowledge?.targetJobId ?? null,
         });
 
       const aiResponse =

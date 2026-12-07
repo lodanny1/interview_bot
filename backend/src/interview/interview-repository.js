@@ -27,6 +27,9 @@ const SESSION_COLUMNS = `
 
 // promptInput and knowledgeSummary come from interview-knowledge.js (Issue
 // #16); the columns are added by backend/sql/007_add_interview_knowledge.sql.
+// targetJobId attaches the session to a target job's interview (Issue #34,
+// backend/sql/012_add_interview_readiness.sql). The caller must have checked
+// that the target job belongs to userId.
 async function createInterviewSession({
   userId,
   resumeId = null,
@@ -40,6 +43,7 @@ async function createInterviewSession({
   jobDescription = null,
   promptInput = null,
   knowledgeSummary = null,
+  targetJobId = null,
 }) {
   if (!userId) {
     throw new Error("userId is required");
@@ -78,12 +82,13 @@ async function createInterviewSession({
           experience_level,
           job_description,
           prompt_input,
-          knowledge_summary
+          knowledge_summary,
+          target_job_id
         )
         VALUES (
           $1, $2, $3, $4, $5,
           $6, $7, $8, $9, $10,
-          $11, $12
+          $11, $12, $13
         )
         RETURNING ${SESSION_COLUMNS}
       `,
@@ -100,6 +105,7 @@ async function createInterviewSession({
         jobDescription,
         promptInput,
         knowledgeSummary,
+        targetJobId,
       ]
     );
 

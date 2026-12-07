@@ -102,4 +102,20 @@ describe("saveSetupTargetJob", () => {
     assert.deepEqual(repository.calls[1], ["update", { userId: "u1", targetJobId: "j9", ...job }]);
     assert.equal(repository.calls.some(([name]) => name === "create"), false);
   });
+
+  it("never sends an interview date, so saving setup again keeps the saved one (Issue #34)", async () => {
+    const validation = validateSetupTargetJob({
+      targetRole: "Software Engineer",
+      targetCompany: "Acme",
+      jobDescription: DESCRIPTION,
+    });
+
+    assert.equal(validation.ok, true);
+    assert.equal("interviewDate" in validation.job, false);
+
+    const repository = fakeRepository([{ id: "j9", job_title: "Software Engineer", company: "Acme" }]);
+    await saveSetupTargetJob({ userId: "u1", job: validation.job, repository });
+
+    assert.equal("interviewDate" in repository.calls[1][1], false);
+  });
 });

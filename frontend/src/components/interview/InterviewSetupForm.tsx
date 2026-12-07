@@ -28,6 +28,7 @@ import {
   ROLE_LEVELS,
   type Option,
 } from "@/lib/interview/interview-options";
+import { formatInterviewDate, isInterviewDate } from "@/lib/readiness/readiness-state";
 
 const MODES: {
   value: InterviewMode;
@@ -206,6 +207,8 @@ export default function InterviewSetupForm() {
       jobTitle: string;
       company: string | null;
       description: string;
+      // The real interview's date, "YYYY-MM-DD" (Issue #34).
+      interviewDate: string | null;
     }[]
   >([]);
   const [selectedTargetJobId, setSelectedTargetJobId] = useState("");
@@ -303,11 +306,15 @@ export default function InterviewSetupForm() {
                 job_title: string;
                 company: string | null;
                 description: string;
+                interview_date?: unknown;
               }) => ({
                 id: job.id,
                 jobTitle: job.job_title,
                 company: job.company,
                 description: job.description,
+                interviewDate: isInterviewDate(job.interview_date)
+                  ? job.interview_date
+                  : null,
               })
             )
           );
@@ -630,6 +637,9 @@ export default function InterviewSetupForm() {
                     {job.company
                       ? `${job.jobTitle} — ${job.company}`
                       : job.jobTitle}
+                    {job.interviewDate
+                      ? ` · Interview ${formatInterviewDate(job.interviewDate)}`
+                      : ""}
                   </option>
                 ))}
               </select>
@@ -649,6 +659,7 @@ export default function InterviewSetupForm() {
             {!targetJobsLoading && targetJobs.length > 0 && (
               <p className="mt-2 text-sm text-secondary">
                 The selected role, company, and job description will tailor the interview.
+                This practice also counts toward your readiness for that job&apos;s interview.
               </p>
             )}
 

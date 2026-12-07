@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import type { ProgressReport } from "../../types/progress";
 import { delta, fillersPerMinute, previousValue, sortByDate } from "../../lib/progress/progress-metrics";
@@ -39,7 +40,14 @@ function List({ title, items }: { title: string; items: { title: string; detail:
   );
 }
 
-export default function ProgressDashboard({ reports }: { reports: ProgressReport[] }) {
+export default function ProgressDashboard({
+  reports,
+  readiness,
+}: {
+  reports: ProgressReport[];
+  // Interview Readiness Summary (Issue #34), shown under the heading.
+  readiness?: ReactNode;
+}) {
   const ordered = sortByDate(reports);
   // The selection lives in ?report= so it survives refresh and shared links.
   const selectedId = useSearchParams().get("report");
@@ -64,6 +72,7 @@ export default function ProgressDashboard({ reports }: { reports: ProgressReport
     return (
       <main className={styles.page}>
         {header}
+        {readiness}
         <section className={`${styles.card} ${styles.readiness}`}>Complete a mock interview to see your progress here.</section>
       </main>
     );
@@ -77,6 +86,7 @@ export default function ProgressDashboard({ reports }: { reports: ProgressReport
   return (
     <main className={styles.page}>
       {header}
+      {readiness}
 
       <label className={styles.picker}>
         <span>Feedback report</span>

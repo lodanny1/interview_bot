@@ -16,17 +16,167 @@ const groupKey = (group: TargetProgress) => group.target.id ?? "general";
 const date = (value: string) => new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 const targetLabel = (group: TargetProgress) => [group.target.company, group.target.jobTitle].filter(Boolean).join(" — ");
 
-function Trend({ sessions, metric }: { sessions: TargetProgressSession[]; metric: typeof metrics[number] }) {
-  const points = sessions.map(session => ({ session, value: session[metric.key] }));
-  if (!points.some(p => p.value !== null)) return <p className={styles.muted}>No {metric.label.toLowerCase()} measurements available yet.</p>;
-  const max = metric.key === "pace" ? Math.max(160, ...points.map(p => p.value ?? 0)) : 100;
-  return <div className={styles.chart} aria-label={`${metric.label} over time`}>
-    {points.map(({ session, value }) => <div key={session.id} role="img" aria-label={`${date(session.completedAt)}: ${value === null ? "Unavailable" : `${value}${metric.unit}`}`}>
-      <small>{value === null ? "N/A" : `${value}${metric.unit}`}</small>
-      <span className={styles.track}>{value !== null && <span className={styles.technical} style={{ height: `${value / max * 100}%` }} />}</span>
-      <small>{date(session.completedAt)}</small>
-    </div>)}
-  </div>;
+function Trend({
+  sessions,
+  metric,
+}: {
+  sessions: TargetProgressSession[];
+  metric: typeof metrics[number];
+}) {
+  const points = sessions.map((session, index) => ({
+    session,
+    index,
+    value: session[metric.key],
+  }));
+
+  if (!points.some(p => p.value !== null)) {
+    return (
+      <p className={styles.muted}>
+        No {metric.label.toLowerCase()} measurements available yet.
+      </p>
+    );
+  }
+
+  const max = metric.key === "pace"
+    ? Math.max(160, ...points.map(p => p.value ?? 0))
+    : 100;
+
+  const width = Math.max(640, points.length * 100 + 100);
+  const height = 280;
+  const left = 55;
+  const right = 45;
+  const top = 30;
+  const bottom = 60;
+
+  const x = (i: number) =>
+    points.length === 1
+      ? width / 2
+      : left + i * (width - left - right) / (points.length - 1);
+
+  const y = (value: number) =>
+    height - bottom -
+    (value / max) * (height - top - bottom);
+
+  const path = points
+    .map((p, i) => {
+      if (p.value === null) return "";
+      const command =
+        i === 0 || points[i - 1].value === null ? "M" : "L";
+      return `${command} ${x(i)} ${y(p.value)}`;
+    })
+    .join(" ");
+
+  return (
+    <div style={{ overflowX: "auto", paddingTop: 16 }}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        style={{
+          width: "100%",
+          minWidth: Math.max(320, points.length * 90),
+          display: "block",
+        }}
+        role="img"
+        aria-label={`${metric.label} over time`}
+      >
+        {[0, 0.25, 0.5, 0.75, 1].map(tick => (
+          <g key={tick}>
+            <line
+              x1={left}
+              x2={width - right}
+              y1={y(max * tick)}
+              y2={y(max * tick)}
+              stroke="currentColor"
+              strokeOpacity={0.12}
+              strokeDasharray="4 4"
+            />
+            <text
+              x={left - 12}
+              y={y(max * tick) + 4}
+              textAnchor="end"
+              fontSize={12}
+              fill="currentColor"
+              opacity={0.7}
+            >
+              {Math.round(max * tick)}
+            </text>
+          </g>
+        ))}
+
+        <path
+          d={path}
+          fill="none"
+          stroke="#0078d4"
+          strokeWidth={3}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+
+        {points.map(({ session, value, index }) => (
+          <g key={session.id}>
+            <title>
+              {date(session.completedAt)}: {
+                value === null ? "Unavailable" : `${value}${metric.unit}`
+              }
+            </title>
+
+            {value !== null ? (
+              <>
+                <circle
+                  cx={x(index)}
+                  cy={y(value)}
+                  r={5}
+                  fill="#0078d4"
+                  stroke="white"
+                  strokeWidth={2}
+                />
+                <text
+                  x={x(index)}
+                  y={y(value) - 12}
+                  textAnchor="middle"
+                  fontSize={12}
+                  fontWeight={600}
+                  fill="currentColor"
+                >
+                  {`${value}${metric.unit}`}
+                </text>
+              </>
+            ) : (
+              <text
+                x={x(index)}
+                y={height - bottom - 12}
+                textAnchor="middle"
+                fontSize={12}
+                fill="currentColor"
+                opacity={0.5}
+              >
+                N/A
+              </text>
+            )}
+
+            <text
+              x={x(index)}
+              y={height - bottom + 22}
+              textAnchor="middle"
+              fontSize={12}
+              fill="currentColor"
+            >
+              Mock {index + 1}
+            </text>
+            <text
+              x={x(index)}
+              y={height - bottom + 39}
+              textAnchor="middle"
+              fontSize={10}
+              fill="currentColor"
+              opacity={0.65}
+            >
+              {date(session.completedAt)}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
 }
 
 export default function ProgressDashboard({ groups }: { groups: TargetProgress[] }) {

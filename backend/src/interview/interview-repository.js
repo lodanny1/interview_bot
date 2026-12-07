@@ -198,6 +198,7 @@ async function addInterviewMessage({
   content,
   // Word-level timing for spoken answers (#23): [{ text, start, end }]. Optional.
   words = null,
+  visualMetrics = null,
 }) {
   if (!sessionId) {
     throw new Error("sessionId is required");
@@ -220,6 +221,40 @@ async function addInterviewMessage({
   try {
     // Spoken answers with word timing (#23). Everything else uses the original
     // insert below, unchanged.
+    if (role === "candidate" && visualMetrics) {
+      const result = await pool.query(
+        `
+          INSERT INTO interview_messages (
+            session_id,
+            role,
+            content,
+            words,
+            visual_metrics
+          )
+          VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)
+          RETURNING
+            id,
+            session_id,
+            role,
+            content,
+            words,
+            visual_metrics,
+            created_at
+        `,
+        [
+          sessionId,
+          role,
+          content.trim(),
+          words && words.length > 0
+            ? JSON.stringify(words)
+            : null,
+          JSON.stringify(visualMetrics),
+        ]
+      );
+
+      return result.rows[0];
+    }
+
     if (words && words.length > 0) {
       const withWords = await pool.query(
         `
@@ -293,6 +328,7 @@ async function getInterviewMessages(sessionId) {
           role,
           content,
           words,
+          visual_metrics,
           created_at
         FROM interview_messages
         WHERE session_id = $1

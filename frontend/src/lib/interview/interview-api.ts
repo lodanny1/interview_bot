@@ -322,7 +322,8 @@ export async function sendInterviewMessage(
   sessionId: string,
   content: string,
   // Word timing from speech-to-text (#23). Omit for text answers.
-  words?: Array<{ text: string; start: number; end: number }>
+  words?: Array<{ text: string; start: number; end: number }>,
+  visualMetrics?: unknown
 ): Promise<SendInterviewMessageResult> {
   const base = backendUrl();
 
@@ -348,6 +349,7 @@ export async function sendInterviewMessage(
         body: JSON.stringify({
           content,
           ...(words && words.length > 0 && { words }),
+          ...(visualMetrics && { visualMetrics }),
         }),
         cache: "no-store",
       }

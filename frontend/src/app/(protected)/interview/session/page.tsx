@@ -197,7 +197,10 @@ function InterviewSessionContent() {
 
   // Sends the typed or transcribed answer. Spoken answers include word
   // timing (#23/#85). Returns true when the answer was saved.
-  const sendAnswer = async (words?: TranscriptWord[]): Promise<boolean> => {
+  const sendAnswer = async (
+    words?: TranscriptWord[],
+    visualMetrics?: VisualMetrics
+  ): Promise<boolean> => {
     const content = input.trim();
 
     if (!content || !sessionId || sending) {
@@ -217,6 +220,7 @@ function InterviewSessionContent() {
           sessionId,
           content,
           ...(words && words.length > 0 && { words }),
+          ...(visualMetrics && { visualMetrics }),
         }),
       });
 
@@ -771,7 +775,10 @@ function VoiceMode({
   setInput: (value: string) => void;
   // Sends the answer box text, with word timing when it was spoken.
   // Resolves true when the answer was saved.
-  onSend: (words?: TranscriptWord[]) => Promise<boolean>;
+  onSend: (
+    words?: TranscriptWord[],
+    visualMetrics?: VisualMetrics
+  ) => Promise<boolean>;
   sending: boolean;
   disabled: boolean;
   paused: boolean;
@@ -1018,7 +1025,12 @@ function VoiceMode({
   const sendSpokenAnswer = async () => {
     if (!canSend) return;
 
-    const saved = await onSend(spokenWordsRef.current ?? undefined);
+    const saved = await onSend(
+      spokenWordsRef.current ?? undefined,
+      visualEnabled
+        ? visualMetricsRef.current ?? undefined
+        : undefined
+    );
 
     if (saved) {
       visualMetricsRef.current = null;

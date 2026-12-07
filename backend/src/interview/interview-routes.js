@@ -1,6 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const { sanitizeWords } = require("./word-timing");
+const { sanitizeVisualMetrics } = require("./visual-metrics");
 
 function createInterviewRouter({
   requireActiveUser,
@@ -23,6 +24,9 @@ function createInterviewRouter({
       timestamp: message.created_at,
       // Word timing for spoken answers (#23). Omitted when there is none.
       ...(message.words ? { words: message.words } : {}),
+      ...(message.visual_metrics
+        ? { visualMetrics: message.visual_metrics }
+        : {}),
     };
   }
 
@@ -421,12 +425,30 @@ function createInterviewRouter({
           });
         }
 
+        const visualMetrics = session.mode === "avatar"
+          ? sanitizeVisualMetrics(req.body?.visualMetrics)
+          : null;
+
+        if (session.mode === "avatar") {
+          console.log("[Visual debug]", {
+            received: Boolean(req.body?.visualMetrics),
+            version: req.body?.visualMetrics?.version,
+            samples: req.body?.visualMetrics?.samples,
+            faceSamples: req.body?.visualMetrics?.faceSamples,
+            postureSamples: req.body?.visualMetrics?.postureSamples,
+            handSamples: req.body?.visualMetrics?.handSamples,
+            expressionSamples: req.body?.visualMetrics?.expressionSamples,
+            accepted: Boolean(visualMetrics),
+          });
+        }
+
         const candidateMessage =
           await repository.addInterviewMessage({
             sessionId: session.id,
             role: "candidate",
             content,
             ...(words && { words }),
+            ...(visualMetrics && { visualMetrics }),
           });
 
         const transcript =

@@ -37,12 +37,14 @@ function renderPanel(
     showAnswerBox = false,
     canSend = false,
     sending = false,
+    recordAgainDisabled = false,
   } = {},
 ) {
   const props = {
     setInput: vi.fn(),
     onSend: vi.fn(),
     onTypeInstead: vi.fn(),
+    onRecordAgain: vi.fn(),
   };
 
   render(
@@ -52,6 +54,7 @@ function renderPanel(
       showAnswerBox={showAnswerBox}
       canSend={canSend}
       sending={sending}
+      recordAgainDisabled={recordAgainDisabled}
       {...props}
     />,
   );
@@ -160,5 +163,73 @@ describe("SpokenAnswerPanel", () => {
     expect(screen.getByText(COPY.unsupported)).toBeTruthy();
     expect(screen.getByLabelText(COPY.typeHeading)).toBeTruthy();
     expect(screen.queryByRole("button", { name: COPY.typeInstead })).toBeNull();
+  });
+
+  // Review Speech Transcript (Issue #24)
+  describe("reviewing a spoken answer", () => {
+    const review = (overrides: Partial<SpokenAnswer> = {}) =>
+      answer({ status: "review", transcript: "I led a team of four", ...overrides });
+
+    it("offers Record again, which starts a new take", async () => {
+      const props = renderPanel(review(), {
+        input: "I led a team of four",
+        showAnswerBox: true,
+        canSend: true,
+      });
+
+      await userEvent.click(screen.getByRole("button", { name: COPY.recordAgain }));
+      expect(props.onRecordAgain).toHaveBeenCalled();
+    });
+
+    it("disables Record again while sending or when the microphone can't be used", () => {
+      renderPanel(review(), { input: "I led a team of four", showAnswerBox: true, sending: true });
+      expect(
+        (screen.getByRole("button", { name: COPY.recordAgain }) as HTMLButtonElement).disabled,
+      ).toBe(true);
+      cleanup();
+
+      renderPanel(review(), {
+        input: "I led a team of four",
+        showAnswerBox: true,
+        recordAgainDisabled: true,
+      });
+      expect(
+        (screen.getByRole("button", { name: COPY.recordAgain }) as HTMLButtonElement).disabled,
+      ).toBe(true);
+    });
+
+    it("doesn't offer Record again for a typed answer", () => {
+      renderPanel(answer({ status: "idle" }), { input: "Typed", showAnswerBox: true });
+
+      expect(screen.queryByRole("button", { name: COPY.recordAgain })).toBeNull();
+    });
+
+    it("doesn't offer Undo when the text matches what was heard", () => {
+      renderPanel(review(), { input: "i led a team of four.", showAnswerBox: true });
+
+      expect(screen.queryByRole("button", { name: COPY.restoreHeard })).toBeNull();
+      expect(screen.queryByText(COPY.editedHint)).toBeNull();
+    });
+
+    it("lets the user undo their edits and go back to what was heard", async () => {
+      const props = renderPanel(review(), {
+        input: "I led a team of five",
+        showAnswerBox: true,
+      });
+
+      expect(screen.getByText(COPY.editedHint)).toBeTruthy();
+
+      await userEvent.click(screen.getByRole("button", { name: COPY.restoreHeard }));
+      expect(props.setInput).toHaveBeenCalledWith("I led a team of four");
+    });
+
+    it("doesn't offer Undo when nothing was heard", () => {
+      renderPanel(review({ transcript: "", stopReason: "no-speech" }), {
+        input: "Typed it myself",
+        showAnswerBox: true,
+      });
+
+      expect(screen.queryByRole("button", { name: COPY.restoreHeard })).toBeNull();
+    });
   });
 });

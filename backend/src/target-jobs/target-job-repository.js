@@ -22,7 +22,9 @@ async function listTargetJobs(userId) {
   try {
     const result = await pool.query(
       `
-        SELECT ${COLUMNS}
+        SELECT ${COLUMNS},
+          (SELECT s.interview_type FROM scheduled_interviews s
+           WHERE s.target_job_id = target_jobs.id AND s.user_id = target_jobs.user_id) AS interview_type
         FROM target_jobs
         WHERE user_id = $1
         ORDER BY updated_at DESC

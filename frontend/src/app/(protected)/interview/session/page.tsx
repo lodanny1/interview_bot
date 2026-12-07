@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, Suspense } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, Suspense } from "react";
 
-import { BarChart3, Bot, MessageSquare, Mic, User, PhoneOff, Send, Square } from "lucide-react";
+import { BarChart3, Bot, MessageSquare, Mic, User, PhoneOff, Send, Square, Pause, Play } from "lucide-react";
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -533,7 +533,7 @@ useEffect(() => {
             </Link>
           )}
 
-          {!interviewEnded && (
+          {!interviewEnded && mode !== "avatar" && (
             <>
               <button
                 type="button"
@@ -606,6 +606,14 @@ useEffect(() => {
           sessionId={sessionId ?? ""}
           questionMessageId={currentQuestionId}
           visualEnabled={mode === "avatar"}
+          videoControls={!interviewEnded && (
+            <>
+              <button type="button" aria-label={interviewPaused ? "Resume Interview" : "Pause Interview"} title={interviewPaused ? "Resume Interview" : "Pause Interview"} disabled={ending || pausePending} onClick={() => void updatePauseState(interviewPaused ? "resume" : "pause")} className="flex size-11 items-center justify-center rounded-full bg-slate-700 text-white hover:bg-slate-600 disabled:opacity-50">
+                {interviewPaused ? <Play className="size-5" /> : <Pause className="size-5" />}
+              </button>
+              {!interviewPaused && <button type="button" onClick={() => void completeInterview("USER_ENDED")} disabled={ending || pausePending} className="inline-flex h-11 items-center gap-2 rounded-full bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"><PhoneOff className="size-4" />{ending ? "Ending…" : "End Session"}</button>}
+            </>
+          )}
         />}
 
 
@@ -760,6 +768,7 @@ function TextMode({
 
 function VoiceMode({
   visualEnabled,
+  videoControls,
   input,
   sessionId,
   questionMessageId,
@@ -787,6 +796,7 @@ function VoiceMode({
   sessionId: string;
   questionMessageId: string;
   visualEnabled?: boolean;
+  videoControls?: React.ReactNode;
 }) {
 
   const cameraRef = useRef<CameraController | null>(null);
@@ -803,27 +813,28 @@ function VoiceMode({
   const [recordingError, setRecordingError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const recorderRef = useRef<{ recorder: MediaRecorder; keep: boolean } | null>(null);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [recordingNotice, setRecordingNotice] = useState<string | null>(null);
+  const [devicesStarted, setDevicesStarted] = useState(false);
+  const [micCheck, setMicCheck] = useState<"idle" | "checking" | "ready" | "failed">("idle");
+  const [cameraStatus, setCameraStatus] = useState("idle");
+  const preflight = !devicesStarted && !ended && !paused;
+
+  async function checkMicrophone() {
+    setMicCheck("checking");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach(track => track.stop());
+      setMicCheck("ready");
+    } catch {
+      setMicCheck("failed");
+    }
+  }
 
   // Speech-to-text (Issue #25 follow-up). Word timing for the transcript in
   // the answer box; null when the answer is typed.
   const spokenWordsRef = useRef<TranscriptWord[] | null>(null);
   const [typing, setTyping] = useState(false);
-
-  // AI Interviewer Speech (Issue #25). The preview counts as playing only for
-  // the recording it was started on, so replacing the recording can't leave
-  // speech waiting.
-  const [playingPreviewUrl, setPlayingPreviewUrl] = useState<string | null>(null);
-  const previewPlaying = playingPreviewUrl !== null && playingPreviewUrl === audioUrl;
-
-  useEffect(() => {
-    if (!audioUrl) return;
-
-    return () => {
-      URL.revokeObjectURL(audioUrl);
-    };
-  }, [audioUrl]);
+  const [autoSendFailed, setAutoSendFailed] = useState(false);
+  const autoSendAttempted = useRef(false);
 
   const uploadRecording = async (blob: Blob) => {
   if (!sessionId || !questionMessageId) {
@@ -833,7 +844,7 @@ function VoiceMode({
 
   setUploading(true);
   setRecordingError(null);
-  setRecordingNotice("Uploading your recording…");
+
 
   try {
     const query = new URLSearchParams({
@@ -858,9 +869,8 @@ function VoiceMode({
       throw new Error(result?.error || "We couldn't upload your recording. Try recording again.");
     }
 
-    setRecordingNotice("Recording uploaded successfully.");
   } catch (uploadError) {
-    setRecordingNotice(null);
+
     setRecordingError(
       uploadError instanceof Error
         ? uploadError.message
@@ -904,7 +914,6 @@ function VoiceMode({
       });
 
       if (audioBlob.size > 0) {
-        setAudioUrl(URL.createObjectURL(audioBlob));
         void uploadRecording(audioBlob);
       } else {
         setRecordingError("No audio was captured. Please try recording again.");
@@ -916,7 +925,7 @@ function VoiceMode({
       recorderRef.current = take;
       setRecording(true);
       setRecordingError(null);
-      setRecordingNotice(null);
+
     } catch {
       // The answer is still transcribed; only the recording is skipped.
     }
@@ -940,6 +949,8 @@ function VoiceMode({
     paused,
     ended,
     onMicrophoneOpen: (stream) => {
+      autoSendAttempted.current = false;
+      setAutoSendFailed(false);
       visualMetricsRef.current = null;
 
       if (visualEnabled) {
@@ -981,7 +992,7 @@ function VoiceMode({
     paused,
     ended,
     // Never speak over the microphone, an upload or the recording preview.
-    audioBusy: answer.active || recording || uploading || previewPlaying,
+    audioBusy: preflight || answer.active || recording || uploading,
     processing: sending,
   });
 
@@ -995,13 +1006,14 @@ function VoiceMode({
   // Uploading must finish first: the upload is checked against the current
   // question, which changes once the answer is saved.
   const canSend =
-    showAnswerBox && input.trim().length > 0 && !sending && !disabled && !uploading;
+    showAnswerBox && input.trim().length > 0 && !sending && !disabled && !recording && !uploading;
 
   const micDisabled = answer.listening
     ? false
-    : disabled ||
+    : preflight || disabled ||
       sending ||
       uploading ||
+      recording ||
       speech.speaking ||
       answer.active ||
       !answer.supported;
@@ -1011,7 +1023,7 @@ function VoiceMode({
     : answer.status === "starting"
       ? "Starting the microphone…"
       : answer.listening
-        ? "Listening… tap when you're done."
+        ? "Listening… select Stop & send when you're done."
         : answer.status === "finishing"
           ? "Finishing your answer…"
           : speech.speaking
@@ -1020,10 +1032,10 @@ function VoiceMode({
               ? "Uploading recording…"
               : answer.status === "review"
                 ? "Tap the microphone to record again."
-                : "Tap the microphone and answer out loud.";
+                : "Select Record answer and speak naturally.";
 
   const sendSpokenAnswer = async () => {
-    if (!canSend) return;
+    if (!canSend) return false;
 
     const saved = await onSend(
       spokenWordsRef.current ?? undefined,
@@ -1038,7 +1050,35 @@ function VoiceMode({
       setTyping(false);
       answer.reset();
     }
+    return saved;
   };
+
+  // Successful speech goes straight to the interviewer. Retain manual
+  // recovery for partial transcripts, pauses and failed message requests.
+  const autoSubmitEligible =
+    answer.status === "review" &&
+    !answer.problem &&
+    answer.stopReason !== "paused" &&
+    answer.stopReason !== "no-speech" &&
+    answer.transcript.trim().length > 0 &&
+    !typing && !autoSendFailed;
+
+  const submitRecognizedAnswer = useEffectEvent(async () => {
+    if (autoSendAttempted.current) return;
+    autoSendAttempted.current = true;
+    const saved = await sendSpokenAnswer();
+    if (!saved) setAutoSendFailed(true);
+  });
+
+  useEffect(() => {
+    if (!autoSubmitEligible || !canSend) return;
+
+    const timer = window.setTimeout(() => {
+      void submitRecognizedAnswer();
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [autoSubmitEligible, canSend]);
 
   const typeInstead = () => {
     visualMetricsRef.current = null;
@@ -1047,18 +1087,108 @@ function VoiceMode({
     answer.reset();
   };
 
+  const transcriptScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const panel = transcriptScrollRef.current;
+    if (visualEnabled && panel) panel.scrollTop = panel.scrollHeight;
+  }, [messages, visualEnabled]);
+
+  const deviceCheckUI = (
+    <section className="space-y-3 rounded-xl border border-line-subtle bg-card p-4 text-sm">
+      <h2 className="font-semibold text-primary">Before you begin</h2>
+      <p className="text-secondary">Enable your microphone{visualEnabled ? " and camera" : ""}, then start to hear the interviewer.</p>
+      <button type="button" onClick={() => void checkMicrophone()} disabled={micCheck === "checking"} className="rounded-lg bg-tinted px-4 py-2 font-semibold text-primary">{micCheck === "ready" ? "Microphone ready ✓" : micCheck === "checking" ? "Checking…" : "Enable microphone"}</button>
+      {micCheck === "failed" && <p role="alert">Microphone unavailable. Check browser permissions or continue with typed answers.</p>}
+      {visualEnabled && <p className="text-secondary">{cameraStatus === "ready" || cameraStatus === "calibrating" ? "Camera ready ✓" : cameraStatus === "loading" ? "Camera loading…" : "Use the camera button below the preview to enable video."}</p>}
+      <button type="button" disabled={micCheck === "checking" || cameraStatus === "loading"} onClick={() => { speech.unlock?.(); setDevicesStarted(true); if (micCheck !== "ready") setTyping(true); }} className="block rounded-lg bg-cta px-4 py-3 font-semibold text-white disabled:opacity-50">{micCheck === "ready" && (!visualEnabled || cameraStatus === "ready" || cameraStatus === "calibrating") ? "Start interview" : "Continue with available devices"}</button>
+    </section>
+  );
+
+  const answerUI = (
+    <>
+        <SpokenAnswerPanel
+          answer={answer}
+          input={input}
+          setInput={setInput}
+          showAnswerBox={showAnswerBox && !autoSubmitEligible}
+          canSend={canSend}
+          sending={sending}
+          onSend={() => {
+            void sendSpokenAnswer();
+          }}
+          onTypeInstead={typeInstead}
+          hideIdleFallback
+          onRecordAgain={answer.start}
+          recordAgainDisabled={micDisabled}
+        />
+
+        {autoSubmitEligible && (
+          <p role="status" className="text-sm text-secondary">
+            {sending ? "Sending your answer…" : "Preparing your answer…"}
+          </p>
+        )}
+        {autoSendFailed && (
+          <p role="alert" className="text-sm text-red-600">Your answer could not be submitted automatically. Please retry below.</p>
+        )}
+        {recordingError && (
+          <div
+            role="alert"
+            className="w-full max-w-xl space-y-2 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800"
+          >
+            <p className="font-semibold">Your recording wasn&apos;t saved.</p>
+            <p>{recordingError}</p>
+          </div>
+        )}
+    </>
+  );
+
+  if (visualEnabled) {
+    return (
+      <div className="h-full overflow-y-auto p-3 md:p-4">
+        <div className="grid min-h-full gap-4 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+          <div className="flex min-h-[420px] min-w-0 flex-col">
+            <VisualAnalysisPanel key={sessionId} onController={onCameraController} disabled={paused || ended || disabled} onStatusChange={setCameraStatus} controls={
+              <>
+                <button type="button" onClick={answer.listening ? answer.stop : answer.start} disabled={micDisabled} aria-label={answer.listening ? "Stop and send answer" : "Record answer"} className={cn("inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-white disabled:opacity-50", answer.listening ? "bg-red-700" : "bg-slate-700 hover:bg-slate-600")}>
+                  {answer.listening ? <Square className="size-5" /> : <Mic className="size-5" />}
+                  {answer.listening ? "Stop & send" : "Record answer"}
+                </button>
+                {videoControls}
+              </>
+            } />
+            <p role="status" className="px-2 py-2 text-center text-xs text-secondary">{ended ? "Interview complete" : paused ? "Interview paused" : micHint}</p>
+          </div>
+          <aside className="flex min-h-[400px] min-w-0 flex-col overflow-hidden rounded-xl border border-line-subtle bg-card xl:min-h-0">
+            <h2 className="shrink-0 border-b-2 border-cta px-4 py-3 text-center text-sm font-semibold text-primary">Transcript</h2>
+            <div ref={transcriptScrollRef} className="min-h-32 flex-1 space-y-4 overflow-y-auto p-4 xl:min-h-0">
+              {!preflight && messages.map(message => {
+                const mine = message.role === "candidate";
+                return <div key={message.id} className={cn("flex flex-col gap-1", mine ? "items-end" : "items-start")}>
+                  <span className="text-xs font-semibold text-secondary">{mine ? "You" : "Interview Bot"}</span>
+                  <p className={cn("max-w-[95%] whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-sm leading-relaxed", mine ? "bg-tinted text-primary" : "border border-line-subtle bg-app text-primary")}>{message.content}</p>
+                </div>;
+              })}
+            </div>
+            <div className="max-h-[55%] shrink-0 space-y-3 overflow-y-auto border-t border-line-subtle p-3">
+              {preflight ? deviceCheckUI : <>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
+                  <span>{speech.speaking ? "Interviewer speaking…" : speech.status === "blocked" ? "Audio blocked. Select Replay." : speech.status === "waiting" || speech.status === "processing" ? "Preparing next question…" : "Interviewer"}</span>
+                  <button type="button" disabled={!speech.canReplay} onClick={() => { speech.unlock?.(); speech.replay(); }} className="rounded-md bg-tinted px-3 py-2 disabled:opacity-50">Replay</button>
+                  {speech.canSkip && <button type="button" onClick={speech.skip} className="rounded-md bg-tinted px-3 py-2">Skip</button>}
+                </div>
+                {answerUI}
+              </>}
+            </div>
+          </aside>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full overflow-y-auto">
       <div className="flex min-h-full flex-col items-center justify-center gap-6 px-6 py-8">
-        <InterviewerSpeechPanel speech={speech} />
-
-        {visualEnabled && (
-          <VisualAnalysisPanel
-            key={sessionId}
-            onController={onCameraController}
-            disabled={paused || ended}
-          />
-        )}
+        {preflight ? deviceCheckUI : <InterviewerSpeechPanel speech={speech} />}
 
         <div className="flex h-24 items-center justify-center gap-[2px]" aria-hidden="true">
           {Array.from({
@@ -1085,60 +1215,21 @@ function VoiceMode({
           type="button"
           onClick={answer.listening ? answer.stop : answer.start}
           disabled={micDisabled}
-          aria-label={answer.listening ? "Finish answer" : "Answer out loud"}
+          aria-label={answer.listening ? "Stop and send answer" : "Record answer"}
           className={cn(
-            "flex h-16 w-16 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+            "flex h-14 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
             answer.listening
               ? "bg-red-100 text-red-600"
               : "bg-gray-100 text-gray-700 hover:bg-gray-200",
           )}
         >
           {answer.listening ? <Square className="h-6 w-6" /> : <Mic className="h-7 w-7" />}
+          {answer.listening ? "Stop & send" : "Record answer"}
         </button>
 
         <p className="text-center text-sm text-gray-500">{micHint}</p>
 
-        <SpokenAnswerPanel
-          answer={answer}
-          input={input}
-          setInput={setInput}
-          showAnswerBox={showAnswerBox}
-          canSend={canSend}
-          sending={sending}
-          onSend={() => {
-            void sendSpokenAnswer();
-          }}
-          onTypeInstead={typeInstead}
-          onRecordAgain={answer.start}
-          recordAgainDisabled={micDisabled}
-        />
-
-        {recordingNotice && (
-          <p role="status" className="text-sm text-gray-500">
-            {recordingNotice}
-          </p>
-        )}
-
-        {audioUrl && (
-          <audio
-            key={audioUrl}
-            controls
-            preload="metadata"
-            src={audioUrl}
-            onPlay={() => setPlayingPreviewUrl(audioUrl)}
-            onPause={() => setPlayingPreviewUrl(null)}
-            onEnded={() => setPlayingPreviewUrl(null)}
-          />
-        )}
-        {recordingError && (
-          <div
-            role="alert"
-            className="w-full max-w-xl space-y-2 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800"
-          >
-            <p className="font-semibold">Your recording wasn&apos;t saved.</p>
-            <p>{recordingError}</p>
-          </div>
-        )}
+        {!preflight && answerUI}
       </div>
     </div>
   );

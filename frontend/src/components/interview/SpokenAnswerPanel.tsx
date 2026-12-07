@@ -83,6 +83,7 @@ export function SpokenAnswerPanel({
   onRecordAgain,
   recordAgainDisabled = false,
   className,
+  hideIdleFallback = false,
 }: {
   answer: SpokenAnswer;
   input: string;
@@ -97,6 +98,7 @@ export function SpokenAnswerPanel({
   onRecordAgain?: () => void;
   recordAgainDisabled?: boolean;
   className?: string;
+  hideIdleFallback?: boolean;
 }) {
   const { status } = answer;
   const fromSpeech = status === "review";
@@ -248,7 +250,7 @@ export function SpokenAnswerPanel({
         </div>
       )}
 
-      {!showAnswerBox && !answer.active && status !== "unsupported" && (
+      {!showAnswerBox && !answer.active && status !== "unsupported" && (!hideIdleFallback || status === "error") && (
         <div className="flex justify-center">
           <Button variant="soft" size="sm" onClick={onTypeInstead}>
             <Keyboard className="size-4" aria-hidden="true" />

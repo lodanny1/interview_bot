@@ -209,6 +209,7 @@ export default function InterviewSetupForm() {
       description: string;
       // The real interview's date, "YYYY-MM-DD" (Issue #34).
       interviewDate: string | null;
+      interviewType?: string;
     }[]
   >([]);
   const [selectedTargetJobId, setSelectedTargetJobId] = useState("");
@@ -307,11 +308,13 @@ export default function InterviewSetupForm() {
                 company: string | null;
                 description: string;
                 interview_date?: unknown;
+                interview_type?: string;
               }) => ({
                 id: job.id,
                 jobTitle: job.job_title,
                 company: job.company,
                 description: job.description,
+                interviewType: job.interview_type,
                 interviewDate: isInterviewDate(job.interview_date)
                   ? job.interview_date
                   : null,
@@ -410,7 +413,13 @@ export default function InterviewSetupForm() {
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  onClick={() => setGoal(g.value)}
+                  onClick={() => {
+                    setGoal(g.value);
+                    if (g.value === "general") {
+                      setSelectedTargetJobId("");
+                      setJobDescription("");
+                    }
+                  }}
                   className={cn(
                     "rounded-xl border p-5 text-left transition-colors",
                     selected
@@ -434,6 +443,88 @@ export default function InterviewSetupForm() {
         {/* Interview Details */}
         <SectionCard icon={FileText} title="Interview Details">
           <div className="space-y-5">
+          <div>
+            <FieldLabel htmlFor="targetJobId">
+              Target Interview
+            </FieldLabel>
+
+            <div className="relative">
+              <select
+                id="targetJobId"
+                value={selectedTargetJobId}
+                disabled={targetJobsLoading}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedTargetJobId(id);
+
+                  // The backend loads the current description by targetJobId.
+                  // Avoid sending a stale copy that could override later edits.
+                  setJobDescription("");
+
+                  const job = targetJobs.find((item) => item.id === id);
+                  if (job) {
+                    setGoal("specific");
+                    setTitle(`${job.jobTitle}${job.company ? ` — ${job.company}` : ""}`.slice(0, 100));
+                    setFocus(FOCUS_AREAS.some((item) => item.value === job.interviewType)
+                      ? job.interviewType! : "mixed");
+                  } else {
+                    setGoal("general");
+                  }
+                }}
+                className={cn(
+                  fieldBase,
+                  fieldBorder(false),
+                  "appearance-none pr-10"
+                )}
+              >
+                <option value="">
+                  {targetJobsLoading
+                    ? "Loading target jobs..."
+                    : "No target job selected"}
+                </option>
+
+                {targetJobs.map((job) => (
+                  <option key={job.id} value={job.id}>
+                    {job.company
+                      ? `${job.jobTitle} — ${job.company}`
+                      : job.jobTitle}
+                    {job.interviewDate
+                      ? ` · Interview ${formatInterviewDate(job.interviewDate)}`
+                      : ""}
+                  </option>
+                ))}
+              </select>
+
+              <ChevronDown
+                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-tertiary"
+                aria-hidden
+              />
+            </div>
+
+            {!targetJobsLoading && targetJobs.length === 0 && (
+              <p className="mt-2 text-sm text-secondary">
+                No saved target jobs yet. Add one from the Target Jobs page.
+              </p>
+            )}
+
+            {!targetJobsLoading && targetJobs.length > 0 && (
+              <p className="mt-2 text-sm text-secondary">
+                The selected role, company, and job description will tailor the interview.
+                This practice also counts toward your readiness for that job&apos;s interview.
+              </p>
+            )}
+
+            {selectedTargetJobId && (
+              <details className="mt-3 rounded-lg border border-line-subtle p-3 text-sm">
+                <summary className="cursor-pointer font-medium">Saved job description</summary>
+                <p className="mt-2 whitespace-pre-wrap text-secondary">{targetJobs.find((job) => job.id === selectedTargetJobId)?.description || "No job description yet. Add it on the Target Jobs page for more specific questions."}</p>
+              </details>
+            )}
+            <FieldError
+              id="jobDescription-error"
+              message={errors.jobDescription}
+            />
+          </div>
             <div>
               <FieldLabel htmlFor="title">Interview Name*</FieldLabel>
               <input
@@ -590,84 +681,7 @@ export default function InterviewSetupForm() {
             )}
           </div>
 
-          <div className="my-6 flex items-center gap-4">
-            <span className="h-px flex-1 bg-line-subtle" />
-            <span className="font-mono text-xs uppercase tracking-widest text-secondary">
-              Target job
-            </span>
-            <span className="h-px flex-1 bg-line-subtle" />
-          </div>
 
-          <div>
-            <FieldLabel htmlFor="targetJobId">
-              Saved Target Job
-            </FieldLabel>
-
-            <div className="relative">
-              <select
-                id="targetJobId"
-                value={selectedTargetJobId}
-                disabled={targetJobsLoading}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setSelectedTargetJobId(id);
-
-                  // The backend loads the current description by targetJobId.
-                  // Avoid sending a stale copy that could override later edits.
-                  setJobDescription("");
-
-                  if (id) {
-                    setGoal("specific");
-                  }
-                }}
-                className={cn(
-                  fieldBase,
-                  fieldBorder(false),
-                  "appearance-none pr-10"
-                )}
-              >
-                <option value="">
-                  {targetJobsLoading
-                    ? "Loading target jobs..."
-                    : "No target job selected"}
-                </option>
-
-                {targetJobs.map((job) => (
-                  <option key={job.id} value={job.id}>
-                    {job.company
-                      ? `${job.jobTitle} — ${job.company}`
-                      : job.jobTitle}
-                    {job.interviewDate
-                      ? ` · Interview ${formatInterviewDate(job.interviewDate)}`
-                      : ""}
-                  </option>
-                ))}
-              </select>
-
-              <ChevronDown
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-tertiary"
-                aria-hidden
-              />
-            </div>
-
-            {!targetJobsLoading && targetJobs.length === 0 && (
-              <p className="mt-2 text-sm text-secondary">
-                No saved target jobs yet. Add one from the Target Jobs page.
-              </p>
-            )}
-
-            {!targetJobsLoading && targetJobs.length > 0 && (
-              <p className="mt-2 text-sm text-secondary">
-                The selected role, company, and job description will tailor the interview.
-                This practice also counts toward your readiness for that job&apos;s interview.
-              </p>
-            )}
-
-            <FieldError
-              id="jobDescription-error"
-              message={errors.jobDescription}
-            />
-          </div>
         </SectionCard>
       </main>
     </form>

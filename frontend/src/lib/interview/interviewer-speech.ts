@@ -19,6 +19,7 @@ export interface SpeakHandlers {
 // What the speech controller needs from a speech engine; tests pass a fake.
 export interface SpeechEngine {
   isSupported: () => boolean;
+  unlock?: () => void;
   // Returns a function that stops this utterance. After it is called, none
   // of this utterance's handlers run.
   speak: (text: string, handlers?: SpeakHandlers) => () => void;

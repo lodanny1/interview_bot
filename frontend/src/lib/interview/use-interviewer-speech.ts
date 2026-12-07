@@ -44,6 +44,7 @@ export interface InterviewerSpeech {
   canReplay: boolean;
   canSkip: boolean;
   replay: () => void;
+  unlock?: () => void;
   skip: () => void;
 }
 
@@ -114,6 +115,7 @@ export function useInterviewerSpeech({
     canReplay: supported && !paused && !audioBusy && question !== null && !speaking,
     canSkip: speaking,
     replay: controller.replay,
+    unlock: engine.unlock,
     skip: controller.skip,
   };
 }

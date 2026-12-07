@@ -11,6 +11,16 @@ export function createPollySpeechEngine(
   // Polly request for recently synthesized questions.
   const cache = new Map<string, Blob>();
   const MAX_CACHE_ENTRIES = 8;
+  let sharedAudio: HTMLAudioElement | null = null;
+  function getAudio() {
+    return sharedAudio ??= new Audio();
+  }
+  function unlock() {
+    if (!isSupported() || sharedAudio) return;
+    const audio = getAudio();
+    audio.src = "data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
+    void audio.play().catch(() => {});
+  }
 
   function isSupported() {
     return (
@@ -146,7 +156,8 @@ export function createPollySpeechEngine(
         if (stopped || settled) return;
 
         objectUrl = URL.createObjectURL(blob);
-        audio = new Audio(objectUrl);
+        audio = getAudio();
+        audio.src = objectUrl;
 
         audio.onplaying = () => {
           if (!stopped && !settled) {
@@ -190,5 +201,6 @@ export function createPollySpeechEngine(
   return {
     isSupported,
     speak,
+    unlock,
   };
 }

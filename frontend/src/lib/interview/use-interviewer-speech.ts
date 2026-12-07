@@ -8,7 +8,8 @@
 // can switch sessions.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { browserSpeechEngine, type SpeechEngine } from "./interviewer-speech";
+import type { SpeechEngine } from "./interviewer-speech";
+import { createPollySpeechEngine } from "./polly-speech";
 import {
   createSessionSpokenStore,
   deriveSpeechStatus,
@@ -61,9 +62,13 @@ export function useInterviewerSpeech({
   ended = false,
   audioBusy = false,
   processing = false,
-  engine = browserSpeechEngine,
+  engine: providedEngine,
   spokenStore,
 }: UseInterviewerSpeechOptions): InterviewerSpeech {
+  const [engine] = useState(
+    () => providedEngine ?? createPollySpeechEngine(sessionId)
+  );
+
   const [controller] = useState(
     () =>
       new InterviewerSpeechController({

@@ -18,6 +18,10 @@
 
 const express = require("express");
 
+const {
+  buildPresentationAnalysis,
+} = require("./presentation-service");
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -197,6 +201,70 @@ function createFeedbackReportRouter({
       });
     }
   });
+
+  async function presentationHandler(req, res) {
+    const user = await authenticate(req, res);
+
+    if (!user) return;
+
+    const sessionId = req.params.id;
+
+    if (!UUID_PATTERN.test(sessionId)) {
+      return notFound(res);
+    }
+
+    try {
+      const session =
+        await interviewRepository.getInterviewSession(
+          user.id,
+          sessionId
+        );
+
+      if (!session) return notFound(res);
+
+      if (UNFINISHED_STATUSES.has(session.status)) {
+        return res.status(409).json({
+          error: "Finish the interview first",
+        });
+      }
+
+      const [messages, existing] = await Promise.all([
+        interviewRepository.getInterviewMessages(sessionId),
+        feedbackRepository.getFeedbackReport(
+          user.id,
+          sessionId
+        ),
+      ]);
+
+      const presentation = await buildPresentationAnalysis({
+        session,
+        messages,
+        savedReport: existing?.report,
+        generateAI: req.method === "POST",
+        logger,
+      });
+
+      res.set("Cache-Control", "private, no-store");
+
+      return res.status(200).json({ presentation });
+    } catch (error) {
+      logger.error("[presentation] Request failed:", error);
+
+      return res.status(500).json({
+        error: "Unable to load presentation analysis",
+      });
+    }
+  }
+
+  router.get(
+    "/interviews/:id/presentation",
+    presentationHandler
+  );
+
+  router.post(
+    "/interviews/:id/presentation",
+    presentationHandler
+  );
 
   return router;
 }

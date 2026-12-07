@@ -207,7 +207,7 @@ function compact<T>(items: unknown, parse: (raw: unknown) => T | null): T[] {
   return Array.isArray(items) ? items.map(parse).filter((item): item is T => item !== null) : [];
 }
 
-function parseFillerMetrics(raw: unknown): FillerMetrics {
+export function parseFillerMetrics(raw: unknown): FillerMetrics {
   const failed: FillerMetrics = {
     status: "failed",
     reason: "invalid_data",

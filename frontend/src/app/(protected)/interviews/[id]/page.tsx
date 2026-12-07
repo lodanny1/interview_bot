@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { FeedbackReportPanel } from "@/components/feedback/FeedbackReportPanel";
+import { PresentationAnalysisPanel } from "@/components/feedback/PresentationAnalysisPanel";
 import { QuestionFeedbackList } from "@/components/feedback/QuestionFeedbackList";
 import type {
   QuestionFeedback,
@@ -328,11 +329,17 @@ export default function InterviewHistoryDetailPage() {
             fillerWords={<FillerMetric result={fillerMetrics} />}
           />
 
+          <PresentationAnalysisPanel
+            sessionId={session.id}
+            sessionStatus={session.status}
+            mode={session.mode}
+            onFillerMetrics={setFillerMetrics}
+          />
+
           <FeedbackReportPanel
             sessionId={session.id}
             sessionStatus={session.status}
             onQuestionFeedback={setQuestionFeedback}
-            onFillerMetrics={setFillerMetrics}
             onFeedbackStatus={setFeedbackStatus}
           />
 

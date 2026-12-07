@@ -58,6 +58,46 @@ function Metric({
   );
 }
 
+function mergeEvents(events: VisualFeedback["events"]) {
+  const merged: VisualFeedback["events"] = [];
+
+  const sorted = [...events].sort(
+    (a, b) =>
+      a.questionNumber - b.questionNumber ||
+      a.behavior.localeCompare(b.behavior) ||
+      a.startSeconds - b.startSeconds
+  );
+
+  for (const event of sorted) {
+    const previous = merged[merged.length - 1];
+
+    if (
+      previous &&
+      previous.messageId === event.messageId &&
+      previous.behavior === event.behavior &&
+      event.startSeconds <= previous.endSeconds + 0.05
+    ) {
+      previous.endSeconds = Math.max(
+        previous.endSeconds,
+        event.endSeconds
+      );
+
+      previous.evidenceQuality = Math.min(
+        previous.evidenceQuality,
+        event.evidenceQuality
+      );
+    } else {
+      merged.push({ ...event });
+    }
+  }
+
+  return merged.sort(
+    (a, b) =>
+      a.questionNumber - b.questionNumber ||
+      a.startSeconds - b.startSeconds
+  );
+}
+
 export default function VisualFeedbackCard({
   visual,
 }: {
@@ -87,7 +127,7 @@ export default function VisualFeedbackCard({
         />
 
         <Metric
-          label="Upright posture"
+          label="Posture relative to baseline"
           value={
             visual.slouchingPercentage === null
               ? null
@@ -164,6 +204,48 @@ export default function VisualFeedbackCard({
                 Answer {answer.questionNumber}
               </summary>
 
+              {visual.coaching?.answerCoaching
+                ?.filter(item =>
+                  item.answerNumber === answer.questionNumber
+                )
+                .map(item => (
+                  <div
+                    key={item.answerNumber}
+                    className="mt-4 space-y-4"
+                  >
+                    <div>
+                      <h5 className="text-sm font-semibold text-gray-900">
+                        Delivery and presentation
+                      </h5>
+                      <p className="mt-1 text-sm leading-relaxed text-gray-600">
+                        {item.observation}
+                      </p>
+                    </div>
+
+                    <div>
+                      <h5 className="text-sm font-semibold text-gray-900">
+                        What to improve
+                      </h5>
+                      <p className="mt-1 text-sm leading-relaxed text-gray-600">
+                        {item.improvement}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg bg-gray-50 p-3">
+                      <h5 className="text-sm font-semibold text-gray-900">
+                        Practice exercise
+                      </h5>
+                      <p className="mt-1 text-sm leading-relaxed text-gray-600">
+                        {item.exercise}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+
+              <h5 className="mt-4 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                Supporting measurements
+              </h5>
+
               <dl className="mt-3 space-y-2 text-xs text-gray-600">
                 <div className="flex justify-between gap-2">
                   <dt>Camera-facing gaze</dt>
@@ -171,7 +253,7 @@ export default function VisualFeedbackCard({
                 </div>
 
                 <div className="flex justify-between gap-2">
-                  <dt>Upright posture</dt>
+                  <dt>Posture relative to baseline</dt>
                   <dd>
                     {percentage(
                       answer.slouchingPercentage === null
@@ -213,7 +295,7 @@ export default function VisualFeedbackCard({
           </p>
         ) : (
           <div className="max-h-72 space-y-2 overflow-y-auto">
-            {visual.events.map((event, index) => (
+            {mergeEvents(visual.events).map((event, index) => (
               <div
                 key={`${event.messageId}-${index}`}
                 className="rounded-lg border border-gray-200 p-3"

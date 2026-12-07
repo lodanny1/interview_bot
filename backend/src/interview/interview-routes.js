@@ -1,3 +1,7 @@
+const {
+  synthesizeInterviewerSpeech,
+} = require("./interview-polly-service");
+
 const express = require("express");
 const crypto = require("crypto");
 const { sanitizeWords } = require("./word-timing");
@@ -919,6 +923,91 @@ router.post("/interviews/:id/resume", async (req, res) => {
         return res.status(500).json({
           error:
             "Unable to load interview session",
+        });
+      }
+    }
+  );
+
+  router.post(
+    "/interviews/:id/speech",
+    async (req, res) => {
+      const auth = await requireActiveUser(req);
+
+      if (!auth.ok) {
+        return res.status(auth.status).json({
+          error: auth.error,
+        });
+      }
+
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+      const sessionId = req.params.id;
+      const text = req.body?.text;
+
+      if (
+        !uuid.test(sessionId) ||
+        typeof text !== "string" ||
+        !text.trim() ||
+        text.length > 3000
+      ) {
+        return res.status(400).json({
+          error: "Invalid speech request",
+        });
+      }
+
+      try {
+        const session =
+          await repository.getInterviewSession(
+            auth.user.id,
+            sessionId
+          );
+
+        if (!session) {
+          return res.status(404).json({
+            error: "Interview not found",
+          });
+        }
+
+        if (!["voice", "avatar"].includes(session.mode)) {
+          return res.status(400).json({
+            error: "Speech unavailable for this interview mode",
+          });
+        }
+
+        const messages =
+          await repository.getInterviewMessages(session.id);
+
+        const latest = [...messages].reverse().find(
+          message =>
+            message.role === "interviewer" &&
+            typeof message.content === "string"
+        );
+
+        if (!latest || latest.content.trim() !== text.trim()) {
+          return res.status(400).json({
+            error: "Speech must match the latest interviewer message",
+          });
+        }
+
+        const audio = await synthesizeInterviewerSpeech(
+          latest.content
+        );
+
+        res.set({
+          "Content-Type": "audio/mpeg",
+          "Cache-Control": "private, no-store",
+          "Content-Length": String(audio.length),
+        });
+
+        return res.status(200).send(audio);
+      } catch (error) {
+        logger.error(
+          "Interviewer speech synthesis failed:",
+          error.name
+        );
+
+        return res.status(502).json({
+          error: "Unable to generate interviewer speech",
         });
       }
     }

@@ -34,6 +34,12 @@ export interface VisualFeedback {
   coaching: {
     summary: string;
     suggestions: string[];
+    answerCoaching?: {
+      answerNumber: number;
+      observation: string;
+      improvement: string;
+      exercise: string;
+    }[];
   } | null;
 }
 
@@ -178,6 +184,46 @@ export function parseVisualFeedback(
 
   const coaching = record(raw.coaching);
 
+  const answerCoaching: NonNullable<
+    NonNullable<VisualFeedback["coaching"]>["answerCoaching"]
+  > = [];
+
+  const seen = new Set<number>();
+
+  for (const item of Array.isArray(coaching?.answerCoaching)
+    ? coaching.answerCoaching
+    : []) {
+
+    const entry = record(item);
+    if (!entry) continue;
+
+    const answerNumber = count(entry.answerNumber);
+
+    if (
+      !answerNumber ||
+      seen.has(answerNumber) ||
+      !answers.some(a => a.questionNumber === answerNumber) ||
+      typeof entry.observation !== "string" ||
+      typeof entry.improvement !== "string" ||
+      typeof entry.exercise !== "string"
+    ) continue;
+
+    if (
+      !entry.observation.trim() ||
+      !entry.improvement.trim() ||
+      !entry.exercise.trim()
+    ) continue;
+
+    seen.add(answerNumber);
+
+    answerCoaching.push({
+      answerNumber,
+      observation: entry.observation.slice(0, 2400),
+      improvement: entry.improvement.slice(0, 2400),
+      exercise: entry.exercise.slice(0, 2400),
+    });
+  }
+
   return {
     status: "ready",
     samples,
@@ -200,7 +246,10 @@ export function parseVisualFeedback(
       coaching?.status === "ready" &&
       typeof coaching.summary === "string"
         ? {
-            summary: coaching.summary.slice(0, 600),
+            summary: coaching.summary.slice(0, 2400),
+            ...(answerCoaching.length > 0 && {
+              answerCoaching,
+            }),
             suggestions: Array.isArray(coaching.suggestions)
               ? coaching.suggestions
                   .filter((s): s is string =>

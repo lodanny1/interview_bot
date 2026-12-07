@@ -18,6 +18,7 @@ interface Props {
   sessionId: string;
   sessionStatus: string;
   mode: string;
+  onGaze?: (percentage: number | null) => void;
   onFillerMetrics?: (metrics: FillerMetrics | null) => void;
 }
 
@@ -25,6 +26,7 @@ export function PresentationAnalysisPanel({
   sessionId,
   sessionStatus,
   mode,
+  onGaze,
   onFillerMetrics,
 }: Props) {
   const [result, setResult] = useState<{
@@ -51,6 +53,11 @@ export function PresentationAnalysisPanel({
     : null;
 
   const fillers = data?.fillerMetrics ?? null;
+  const gaze = data?.visualFeedback?.cameraFacingPercentage ?? null;
+
+  useEffect(() => {
+    onGaze?.(enabled ? gaze : null);
+  }, [enabled, gaze, onGaze]);
 
   useEffect(() => {
     onFillerMetrics?.(enabled ? fillers : null);

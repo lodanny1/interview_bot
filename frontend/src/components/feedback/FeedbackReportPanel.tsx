@@ -35,6 +35,7 @@ interface FeedbackReportPanelProps {
   pollIntervalMs?: number;
   // Called with the per-question feedback once a report is ready (Issue #31),
   // and with [] whenever there isn't one.
+  onOverallScore?: (score: number | null) => void;
   onQuestionFeedback?: (questions: QuestionFeedback[]) => void;
   onFillerMetrics?: (metrics: FillerMetrics | null) => void;
   // Called with the report's status once it's known ("error" if it couldn't
@@ -78,6 +79,7 @@ export function FeedbackReportPanel({
   sessionId,
   sessionStatus,
   pollIntervalMs = 3000,
+  onOverallScore,
   onQuestionFeedback,
   onFillerMetrics,
   onFeedbackStatus,
@@ -87,6 +89,15 @@ export function FeedbackReportPanel({
 
   // A paused interview isn't finished either (pause and resume, #87).
   const isActive = sessionStatus === "ACTIVE" || sessionStatus === "PAUSED";
+
+  const overallScore =
+    state.phase === "loaded" && state.feedback.status === "ready"
+      ? state.feedback.report?.overallScore ?? null
+      : null;
+
+  useEffect(() => {
+    onOverallScore?.(overallScore);
+  }, [overallScore, onOverallScore]);
 
   const readyQuestions =
     state.phase === "loaded" && state.feedback.status === "ready" && state.feedback.report

@@ -10,7 +10,7 @@ const DIFFICULTIES = ["easy", "medium", "hard"];
 const LIMITS = {
   jobTitle: 100,
   company: 100,
-  notes: 2000,
+  notes: 10000,
   checklistItems: 20,
   checklistLabel: 200,
   minDuration: 5,
@@ -123,7 +123,7 @@ function validateScheduledInterview(body) {
 
   const notes = trimmed(input.notes);
   if (notes.length > LIMITS.notes) {
-    fieldErrors.notes = `Notes must be ${LIMITS.notes} characters or fewer.`;
+    fieldErrors.notes = `Job description must be ${LIMITS.notes} characters or fewer.`;
   }
 
   const checklist = validateChecklist(input.checklist, fieldErrors);

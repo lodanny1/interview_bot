@@ -9,7 +9,6 @@ import { useSearchParams } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
-import { InterviewerSpeechPanel } from "@/components/interview/InterviewerSpeechPanel";
 import { SpokenAnswerPanel } from "@/components/interview/SpokenAnswerPanel";
 import type { VisualMetrics } from "@/lib/visual-analysis/visual-metrics";
 import VisualAnalysisPanel, {
@@ -1090,8 +1089,8 @@ function VoiceMode({
   const transcriptScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const panel = transcriptScrollRef.current;
-    if (visualEnabled && panel) panel.scrollTop = panel.scrollHeight;
-  }, [messages, visualEnabled]);
+    if (panel) panel.scrollTop = panel.scrollHeight;
+  }, [messages, preflight]);
 
   const deviceCheckUI = (
     <section className="space-y-3 rounded-xl border border-line-subtle bg-card p-4 text-sm">
@@ -1100,7 +1099,7 @@ function VoiceMode({
       <button type="button" onClick={() => void checkMicrophone()} disabled={micCheck === "checking"} className="rounded-lg bg-tinted px-4 py-2 font-semibold text-primary">{micCheck === "ready" ? "Microphone ready ✓" : micCheck === "checking" ? "Checking…" : "Enable microphone"}</button>
       {micCheck === "failed" && <p role="alert">Microphone unavailable. Check browser permissions or continue with typed answers.</p>}
       {visualEnabled && <p className="text-secondary">{cameraStatus === "ready" || cameraStatus === "calibrating" ? "Camera ready ✓" : cameraStatus === "loading" ? "Camera loading…" : "Use the camera button below the preview to enable video."}</p>}
-      <button type="button" disabled={micCheck === "checking" || cameraStatus === "loading"} onClick={() => { speech.unlock?.(); setDevicesStarted(true); if (micCheck !== "ready") setTyping(true); }} className="block rounded-lg bg-cta px-4 py-3 font-semibold text-white disabled:opacity-50">{micCheck === "ready" && (!visualEnabled || cameraStatus === "ready" || cameraStatus === "calibrating") ? "Start interview" : "Continue with available devices"}</button>
+      <button type="button" disabled={micCheck === "idle" || micCheck === "checking" || cameraStatus === "loading"} onClick={() => { speech.unlock?.(); setDevicesStarted(true); if (micCheck !== "ready") setTyping(true); }} className="block rounded-lg bg-cta px-4 py-3 font-semibold text-white disabled:opacity-50">{micCheck === "ready" && (!visualEnabled || cameraStatus === "ready" || cameraStatus === "calibrating") ? "Start interview" : "Continue with available devices"}</button>
     </section>
   );
 
@@ -1142,20 +1141,44 @@ function VoiceMode({
     </>
   );
 
-  if (visualEnabled) {
-    return (
+  return (
       <div className="h-full overflow-y-auto p-3 md:p-4">
         <div className="grid min-h-full gap-4 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
           <div className="flex min-h-[420px] min-w-0 flex-col">
-            <VisualAnalysisPanel key={sessionId} onController={onCameraController} disabled={paused || ended || disabled} onStatusChange={setCameraStatus} controls={
+            {visualEnabled ? <VisualAnalysisPanel key={sessionId} onController={onCameraController} disabled={paused || ended || disabled} onStatusChange={setCameraStatus} controls={
               <>
                 <button type="button" onClick={answer.listening ? answer.stop : answer.start} disabled={micDisabled} aria-label={answer.listening ? "Stop and send answer" : "Record answer"} className={cn("inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-white disabled:opacity-50", answer.listening ? "bg-red-700" : "bg-slate-700 hover:bg-slate-600")}>
                   {answer.listening ? <Square className="size-5" /> : <Mic className="size-5" />}
-                  {answer.listening ? "Stop & send" : "Record answer"}
+                  {answer.status === "starting"
+  ? "Get ready…"
+  : answer.listening
+    ? "Stop & send"
+    : "Record answer"}
                 </button>
                 {videoControls}
               </>
-            } />
+            } /> : (
+              <section className="flex min-h-[360px] flex-1 flex-col items-center justify-center gap-6 rounded-xl border border-line-subtle bg-card p-6 text-center">
+                <div className="flex size-48 items-center justify-center gap-1.5 rounded-full border border-cta/30 bg-tinted shadow-sm" aria-hidden="true">
+                  {[24, 40, 65, 45, 90, 60, 100, 72, 46, 80, 54, 32, 18].map((height, index) => (
+                    <span key={index} className={cn("w-1.5 rounded-full bg-cta transition-opacity", (speech.speaking || answer.listening) ? "motion-safe:animate-pulse" : "opacity-40")} style={{height: `${height}px`, animationDelay: `${index * 90}ms`}} />
+                  ))}
+                </div>
+                <div>
+                  <h2 className="text-2xl font-semibold text-primary">Amy</h2>
+                  <p className="text-sm text-secondary">AI Interviewer</p>
+                </div>
+                <p role="status" className="text-sm text-secondary">{preflight ? "Set up your microphone to begin" : ended ? "Interview complete" : paused ? "Interview paused" : speech.speaking ? "Amy is speaking…" : answer.listening ? "Listening to your answer…" : sending || answer.active || uploading ? "Processing…" : "Ready for your answer"}</p>
+                {!preflight && !ended && <button type="button" onClick={answer.listening ? answer.stop : answer.start} disabled={micDisabled} aria-label={answer.listening ? "Stop and send answer" : "Record answer"} className={cn("inline-flex h-14 items-center justify-center gap-2 rounded-full px-6 font-semibold text-white disabled:opacity-50", answer.listening ? "bg-red-700" : "bg-cta hover:bg-cta-hover")}>
+                  {answer.listening ? <Square className="size-5" /> : <Mic className="size-5" />}
+                  {answer.status === "starting"
+  ? "Get ready…"
+  : answer.listening
+    ? "Stop & send"
+    : "Record answer"}
+                </button>}
+              </section>
+            )}
             <p role="status" className="px-2 py-2 text-center text-xs text-secondary">{ended ? "Interview complete" : paused ? "Interview paused" : micHint}</p>
           </div>
           <aside className="flex min-h-[400px] min-w-0 flex-col overflow-hidden rounded-xl border border-line-subtle bg-card xl:min-h-0">
@@ -1183,56 +1206,6 @@ function VoiceMode({
         </div>
       </div>
     );
-  }
-
-  return (
-    <div className="h-full overflow-y-auto">
-      <div className="flex min-h-full flex-col items-center justify-center gap-6 px-6 py-8">
-        {preflight ? deviceCheckUI : <InterviewerSpeechPanel speech={speech} />}
-
-        <div className="flex h-24 items-center justify-center gap-[2px]" aria-hidden="true">
-          {Array.from({
-            length: 40,
-          }).map((_, index) => {
-            const height = ((index * 37) % 80) + 20;
-
-            return (
-              <div
-                key={index}
-                className={cn(
-                  "w-1.5 rounded-full transition-all duration-300",
-                  answer.listening ? "animate-pulse bg-gray-900" : "bg-gray-400",
-                )}
-                style={{
-                  height: `${height}%`,
-                }}
-              />
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          onClick={answer.listening ? answer.stop : answer.start}
-          disabled={micDisabled}
-          aria-label={answer.listening ? "Stop and send answer" : "Record answer"}
-          className={cn(
-            "flex h-14 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-            answer.listening
-              ? "bg-red-100 text-red-600"
-              : "bg-gray-100 text-gray-700 hover:bg-gray-200",
-          )}
-        >
-          {answer.listening ? <Square className="h-6 w-6" /> : <Mic className="h-7 w-7" />}
-          {answer.listening ? "Stop & send" : "Record answer"}
-        </button>
-
-        <p className="text-center text-sm text-gray-500">{micHint}</p>
-
-        {!preflight && answerUI}
-      </div>
-    </div>
-  );
 }
 
 export function AvatarMode({

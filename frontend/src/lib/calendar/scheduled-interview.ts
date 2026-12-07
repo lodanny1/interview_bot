@@ -26,7 +26,7 @@ export const DURATION_OPTIONS = [15, 30, 45, 60, 90, 120] as const;
 export const LIMITS = {
   jobTitle: 100,
   company: 100,
-  notes: 2000,
+  notes: 10000,
   checklistItems: 20,
   checklistLabel: 200,
   minDuration: 5,
@@ -181,7 +181,7 @@ export function validateInterviewForm(values: InterviewFormValues): {
   }
 
   if (notes.length > LIMITS.notes)
-    fieldErrors.notes = `Notes must be ${LIMITS.notes} characters or fewer.`;
+    fieldErrors.notes = `Job description must be ${LIMITS.notes} characters or fewer.`;
 
   if (Object.keys(fieldErrors).length > 0 || !scheduledAt) return { input: null, fieldErrors };
 

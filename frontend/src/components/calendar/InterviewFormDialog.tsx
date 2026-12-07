@@ -311,7 +311,7 @@ export function InterviewFormDialog({ interview, initialDate, onSubmit, onDelete
           </Field>
 
           <Field
-            label="Notes"
+            label="Job Description"
             htmlFor={fid("notes")}
             error={fieldErrors.notes}
             className="col-span-2"
@@ -319,10 +319,10 @@ export function InterviewFormDialog({ interview, initialDate, onSubmit, onDelete
             <textarea
               id={fid("notes")}
               value={values.notes}
-              rows={3}
+              rows={6}
               maxLength={LIMITS.notes}
               onChange={(e) => set("notes", e.target.value)}
-              placeholder="Interviewers, meeting link, things to bring…"
+              placeholder="Paste the job description, responsibilities, and qualifications…"
               aria-invalid={!!fieldErrors.notes}
               aria-describedby={describedBy("notes")}
               className={cn(INPUT, "h-auto py-2", border("notes"))}

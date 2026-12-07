@@ -133,7 +133,7 @@ describe("validateInterviewForm", () => {
       company: "x".repeat(101),
       date: "",
       durationMinutes: 1,
-      notes: "x".repeat(2001),
+      notes: "x".repeat(10001),
     });
     expect(input).toBeNull();
     expect(Object.keys(fieldErrors).sort()).toEqual([

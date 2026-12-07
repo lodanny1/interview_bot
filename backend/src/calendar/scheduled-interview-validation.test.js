@@ -56,7 +56,7 @@ test("reports every invalid field", () => {
     difficulty: "impossible",
     scheduledAt: "not a date",
     durationMinutes: 2,
-    notes: "x".repeat(2001),
+    notes: "x".repeat(10001),
     checklist: "nope",
   });
   assert.equal(result.ok, false);

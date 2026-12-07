@@ -42,8 +42,22 @@ import type {
   InterviewMode,
 } from "@/types/interview";
 
+const RESULT_TABS = ["Overview", "Answers", "Presentation", "Transcript"] as const;
+type ResultTab = (typeof RESULT_TABS)[number];
+
 export default function InterviewHistoryDetailPage() {
   const params = useParams();
+  const [tab, setTab] = useState<ResultTab>("Overview");
+  const [overallScore, setOverallScore] = useState<number | null>(null);
+  const [gaze, setGaze] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (tab !== "Answers") return;
+    const anchor = window.location.hash.slice(1);
+    if (anchor.startsWith("question-feedback-")) {
+      document.getElementById(anchor)?.scrollIntoView({ block: "start" });
+    }
+  }, [tab]);
 
   const sessionId =
     typeof params.id === "string"
@@ -194,7 +208,7 @@ export default function InterviewHistoryDetailPage() {
     recognizedSummary.spoken > 0 || recognizedSummary.unavailable > 0;
 
   return (
-    <div className="mx-auto max-w-6xl p-8">
+    <div className="mx-auto max-w-6xl p-4 sm:p-8">
       <Link
         href="/interviews"
         className="mb-6 inline-flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
@@ -233,10 +247,103 @@ export default function InterviewHistoryDetailPage() {
         )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="space-y-6">
-          <QuestionFeedbackList questions={questionFeedback} />
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <ResultMetric label="Overall score" value={overallScore === null ? "—" : `${overallScore}/100`} />
+        <ResultMetric label={session.mode === "avatar" ? "Camera-facing gaze" : "Interview mode"}
+          value={session.mode === "avatar" ? (gaze === null ? "—" : `${gaze.toFixed(1)}%`) : session.mode === "voice" ? "Voice" : "Text"} />
+        <ResultMetric label="Filler words" value={fillerMetrics?.status === "ready" ? `${fillerMetrics.data.fillerPercentage.toFixed(1)}%` : "—"} />
+      </div>
 
+      <nav aria-label="Interview results sections" className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-white p-1">
+        {RESULT_TABS.map((item) => (
+          <button key={item} type="button" aria-pressed={tab === item}
+            onClick={() => setTab(item)}
+            className={cn("min-w-fit flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600", tab === item ? "bg-blue-50 text-blue-700" : "text-gray-600 hover:bg-gray-50 hover:text-gray-900")}>
+            {item}
+          </button>
+        ))}
+      </nav>
+
+      {/* Keep report loaders mounted across tabs so changing views does not restart requests. */}
+      <div hidden={tab !== "Overview"}>
+        <div className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
+          <div onClick={(event) => {
+            const target = event.target;
+            if (!(target instanceof Element)) return;
+            const link = target.closest<HTMLAnchorElement>('a[href^="#question-feedback-"]');
+            if (link) setTab("Answers");
+          }}>
+            <FeedbackReportPanel sessionId={session.id} sessionStatus={session.status}
+              onOverallScore={setOverallScore} onQuestionFeedback={setQuestionFeedback} onFeedbackStatus={setFeedbackStatus} />
+          </div>
+          <aside className="space-y-6">
+          <div className="rounded-xl border border-gray-200 bg-white p-5">
+            <h2 className="font-semibold text-gray-900">
+              Session Details
+            </h2>
+
+            <dl className="mt-4 space-y-4 text-sm">
+              <DetailRow
+                label="Mode"
+                value={
+                  session.mode === "avatar" ? "Video" :
+                    session.mode.charAt(0).toUpperCase() + session.mode.slice(1)
+                }
+              />
+
+              <DetailRow
+                label="Status"
+                value={
+                  session.status
+                    .charAt(0) +
+                  session.status
+                    .slice(1)
+                    .toLowerCase()
+                }
+              />
+
+              <DetailRow
+                label="Duration"
+                value={`${session.durationMinutes} min`}
+              />
+
+              <DetailRow
+                label="Started"
+                value={formatDateTime(
+                  session.startedAt
+                )}
+              />
+
+              <DetailRow
+                label="Completion"
+                value={formatCompletionReason(
+                  session.completionReason
+                )}
+              />
+            </dl>
+          </div>
+            <ReadinessSummaryCard sessionId={session.id} sessionStatus={session.status} feedbackStatus={feedbackStatus} />
+          </aside>
+        </div>
+      </div>
+
+      <div hidden={tab !== "Answers"}>
+        {questionFeedback.length > 0 ? <QuestionFeedbackList questions={questionFeedback} /> : (
+          <div className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-500">
+            {feedbackStatus === "ready" ? "No per-question feedback is available for this interview." : "Question feedback will appear when the report is ready. Check Overview for report status."}
+          </div>
+        )}
+      </div>
+
+      <div hidden={tab !== "Presentation"}>
+        <div className={cn("grid items-start gap-6", session.mode === "avatar" && "lg:grid-cols-[1fr_2fr]")}>
+          <SpeechAnalysisCard metrics={speechMetrics} fillerWords={<FillerMetric result={fillerMetrics} />} />
+          <PresentationAnalysisPanel sessionId={session.id} sessionStatus={session.status} mode={session.mode}
+            onFillerMetrics={setFillerMetrics} onGaze={setGaze} />
+        </div>
+      </div>
+
+      <div hidden={tab !== "Transcript"}>
           <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
             <div className="border-b border-gray-200 px-6 py-4">
               <h2 className="font-semibold text-gray-900">
@@ -273,83 +380,16 @@ export default function InterviewHistoryDetailPage() {
               )}
             </div>
           </section>
-        </div>
-
-        <aside className="space-y-6">
-          <div className="rounded-xl border border-gray-200 bg-white p-5">
-            <h2 className="font-semibold text-gray-900">
-              Session Details
-            </h2>
-
-            <dl className="mt-4 space-y-4 text-sm">
-              <DetailRow
-                label="Mode"
-                value={
-                  session.mode
-                    .charAt(0)
-                    .toUpperCase() +
-                  session.mode.slice(1)
-                }
-              />
-
-              <DetailRow
-                label="Status"
-                value={
-                  session.status
-                    .charAt(0) +
-                  session.status
-                    .slice(1)
-                    .toLowerCase()
-                }
-              />
-
-              <DetailRow
-                label="Duration"
-                value={`${session.durationMinutes} min`}
-              />
-
-              <DetailRow
-                label="Started"
-                value={formatDateTime(
-                  session.startedAt
-                )}
-              />
-
-              <DetailRow
-                label="Completion"
-                value={formatCompletionReason(
-                  session.completionReason
-                )}
-              />
-            </dl>
-          </div>
-
-          <SpeechAnalysisCard
-            metrics={speechMetrics}
-            fillerWords={<FillerMetric result={fillerMetrics} />}
-          />
-
-          <PresentationAnalysisPanel
-            sessionId={session.id}
-            sessionStatus={session.status}
-            mode={session.mode}
-            onFillerMetrics={setFillerMetrics}
-          />
-
-          <FeedbackReportPanel
-            sessionId={session.id}
-            sessionStatus={session.status}
-            onQuestionFeedback={setQuestionFeedback}
-            onFeedbackStatus={setFeedbackStatus}
-          />
-
-          <ReadinessSummaryCard
-            sessionId={session.id}
-            sessionStatus={session.status}
-            feedbackStatus={feedbackStatus}
-          />
-        </aside>
       </div>
+    </div>
+  );
+}
+
+function ResultMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-5">
+      <p className="text-sm font-medium text-gray-500">{label}</p>
+      <p className="mt-2 text-2xl font-semibold tabular-nums text-gray-900">{value}</p>
     </div>
   );
 }

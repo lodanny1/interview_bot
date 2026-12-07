@@ -63,7 +63,7 @@ function aiReport(overrides = {}) {
 }
 
 test("report version includes per-question feedback", () => {
-  assert.equal(REPORT_VERSION, 3);
+  assert.equal(REPORT_VERSION, 4);
 });
 
 test("prompt asks for one feedback entry per question", () => {

@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, Lightbulb, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import VisualFeedbackCard from "./VisualFeedbackCard";
 import { questionFeedbackId, scoreColor, scoreLabel } from "@/lib/feedback/feedback-score";
 import {
   FEEDBACK_API_URL,
@@ -366,6 +367,10 @@ function Report({ report, generatedAt }: { report: FeedbackReport; generatedAt: 
             ))}
           </ul>
         </div>
+      )}
+
+      {report.visualFeedback && (
+        <VisualFeedbackCard visual={report.visualFeedback} />
       )}
 
       <p className="border-t border-gray-100 pt-3 text-xs text-gray-400">

@@ -531,6 +531,9 @@ function createInterviewRouter({
             ...promptInputFor(session),
             resumeContext,
             conversation,
+            ...(visualMetrics && {
+              currentVisualMetrics: visualMetrics,
+            }),
           });
 
         const interviewerMessage =

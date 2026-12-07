@@ -349,7 +349,7 @@ export async function sendInterviewMessage(
         body: JSON.stringify({
           content,
           ...(words && words.length > 0 && { words }),
-          ...(visualMetrics && { visualMetrics }),
+          ...(visualMetrics != null ? { visualMetrics } : {}),
         }),
         cache: "no-store",
       }

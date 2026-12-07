@@ -31,7 +31,15 @@ const {
 const MAX_FILLER_PROMPT_CHARS = 40000;
 
 // 2 adds per-question feedback (Issue #31).
-const REPORT_VERSION = 3;
+const {
+  buildVisualFeedback,
+} = require("./visual-feedback");
+
+const {
+  generateVisualCoaching,
+} = require("./visual-coaching");
+
+const REPORT_VERSION = 4;
 
 // Below these, a report would be guesswork.
 const MIN_ANSWERED_QUESTIONS = 1;
@@ -539,11 +547,24 @@ function createFeedbackReportService({
           spokenEvidence
         );
 
+    const visualFeedback = buildVisualFeedback(
+      session?.mode === "avatar" ? messages : []
+    );
+
+    if (visualFeedback.status === "ready") {
+      visualFeedback.coaching = await generateVisualCoaching({
+        visual: visualFeedback,
+        converse,
+        logger,
+      });
+    }
+
     return {
       status: "ready",
       report: {
         ...result.report,
         fillerMetrics,
+        visualFeedback,
       },
     };
   }

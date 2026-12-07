@@ -4,6 +4,11 @@
 // (backend/src/feedback/feedback-report-routes.js). The app proxies them at
 // /api/interview/feedback. Safe to import from client and server code.
 
+import {
+  parseVisualFeedback,
+  type VisualFeedback,
+} from "./visual-feedback";
+
 export const FEEDBACK_API_URL = "/api/interview/feedback";
 
 export type FeedbackStatus =
@@ -66,6 +71,7 @@ export type FillerMetrics =
 
 export interface FeedbackReport {
   fillerMetrics?: FillerMetrics;
+  visualFeedback?: VisualFeedback | null;
   overallScore: number;
   summary: string;
   categories: FeedbackCategory[];
@@ -306,6 +312,9 @@ export function parseFeedbackReport(raw: unknown): FeedbackReport | null {
 
   return {
     fillerMetrics: parseFillerMetrics(raw.fillerMetrics),
+    ...(raw.visualFeedback !== undefined && {
+      visualFeedback: parseVisualFeedback(raw.visualFeedback),
+    }),
     overallScore: raw.overallScore,
     summary: raw.summary,
     categories: compact(raw.categories, parseCategory),

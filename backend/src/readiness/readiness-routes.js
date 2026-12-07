@@ -307,6 +307,47 @@ function createReadinessRouter({
     }
   });
 
+  router.get("/me/progress", async (req, res) => {
+    const user = await authenticate(req, res);
+    if (!user) return;
+    try {
+      const [jobs, sessions] = await Promise.all([
+        listTargetJobs(user.id), repository.listProgressSessions(user.id),
+      ]);
+      const targets = jobs.map(toTargetJob).sort(compareInterviewDates);
+      const groups = [...targets, { id: null, jobTitle: "General practice", company: null, interviewDate: null }];
+      const { buildVisualFeedback } = require("../feedback/visual-feedback");
+      const progress = groups.map(target => {
+        const related = sessions.filter(s => s.targetJobId === target.id);
+        return {
+          target,
+          summary: calculateReadiness(related),
+          sessions: related.map(session => {
+            const visual = session.mode === "avatar" ? buildVisualFeedback(session.answers) : null;
+            const report = session.feedbackStatus === "READY" ? session.report : null;
+            return {
+              id: session.id, title: session.title, mode: session.mode,
+              status: session.status, completedAt: session.completedAt || session.startedAt,
+              feedbackStatus: session.feedbackStatus,
+              report: report ? { overallScore: report.overallScore, summary: report.summary,
+                categories: report.categories, strengths: report.strengths,
+                improvements: report.improvements, fillerMetrics: report.fillerMetrics } : null,
+              fillerMetrics: session.presentationFillerMetrics || report?.fillerMetrics || null,
+              // Word timings are used only by the server-rendered progress page.
+              answers: session.answers.map(({ words }) => ({ role: "candidate", words })),
+              gaze: visual?.status === "ready" ? visual.cameraFacingPercentage : null,
+            };
+          }),
+        };
+      });
+      res.set("Cache-Control", "private, no-store");
+      return res.json({ progress });
+    } catch (error) {
+      logger.error("GET /me/progress failed:", error);
+      return res.status(500).json({ error: "Unable to load interview progress" });
+    }
+  });
+
   return router;
 }
 

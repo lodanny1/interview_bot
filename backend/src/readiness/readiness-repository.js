@@ -236,7 +236,41 @@ async function saveReadinessSnapshot({ userId, sessionId, targetJobId, summary }
   });
 }
 
+// Read-only progress inputs; never generate feedback while browsing history.
+async function listProgressSessions(userId) {
+  if (!userId) throw new Error("userId is required");
+  return withPool(async (pool) => {
+    const result = await pool.query(`
+      SELECT s.id, s.target_job_id, s.title, s.status, s.started_at,
+        s.completed_at, s.mode, s.focus_area, r.status AS feedback_status,
+        CASE WHEN r.status = 'READY' THEN r.report ELSE NULL END AS report,
+        p.filler_metrics AS presentation_filler_metrics,
+        COALESCE(m.answers, '[]'::jsonb) AS answers
+      FROM interview_sessions s
+      LEFT JOIN interview_feedback_reports r
+        ON r.session_id = s.id AND r.user_id = s.user_id
+      LEFT JOIN interview_presentation_results p
+        ON p.session_id = s.id AND p.user_id = s.user_id
+      LEFT JOIN LATERAL (
+        SELECT jsonb_agg(jsonb_build_object('id', id, 'role', role,
+          'words', words, 'visual_metrics', visual_metrics)
+          ORDER BY created_at, id) AS answers
+        FROM interview_messages
+        WHERE session_id = s.id AND role = 'candidate'
+      ) m ON true
+      WHERE s.user_id = $1 AND s.status IN ('COMPLETED', 'ABANDONED')
+      ORDER BY COALESCE(s.completed_at, s.started_at), s.id
+    `, [userId]);
+    return result.rows.map(row => ({
+      ...toAttachedSession(row), mode: row.mode,
+      focusArea: row.focus_area, answers: row.answers,
+      presentationFillerMetrics: row.presentation_filler_metrics,
+    }));
+  });
+}
+
 module.exports = {
+  listProgressSessions,
   getReadinessSnapshot,
   getSessionAttachment,
   listAttachedSessions,

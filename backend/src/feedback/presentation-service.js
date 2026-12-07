@@ -22,6 +22,7 @@ async function buildPresentationAnalysis({
   session,
   messages,
   savedReport,
+  savedPresentation,
   generateAI = false,
   converse = aiService.converse,
   logger = console,
@@ -44,6 +45,10 @@ async function buildPresentationAnalysis({
       savedReport.visualFeedback.coaching;
   }
 
+  if (visualFeedback && savedPresentation?.visual_coaching?.status === "ready" && savedPresentation.visual_coaching.version === 2) {
+    visualFeedback.coaching = savedPresentation.visual_coaching;
+  }
+
   const evidence = buildSpokenEvidence(messages);
   const wordCount = evidence.reduce(
     (sum, answer) => sum + answer.words.length,
@@ -53,7 +58,9 @@ async function buildPresentationAnalysis({
   const fillerPrompt = buildFillerPrompt(evidence);
 
   let fillerMetrics =
-    savedReport?.fillerMetrics || null;
+    savedPresentation?.filler_metrics?.status === "ready"
+      ? savedPresentation.filler_metrics
+      : savedReport?.fillerMetrics || null;
 
   const canAnalyzeFillers =
     wordCount >= 5 &&
@@ -122,13 +129,15 @@ async function buildPresentationAnalysis({
         if (!needsCoaching) return;
 
         try {
-          visualFeedback.coaching =
-            await generateVisualCoaching({
+          const generated = await generateVisualCoaching({
               visual: visualFeedback,
               messages,
               converse,
               logger,
             });
+          if (generated?.status === "ready" || visualFeedback.coaching?.status !== "ready") {
+            visualFeedback.coaching = generated;
+          }
         } catch {
           logger.warn("[presentation] Visual coaching failed");
         }

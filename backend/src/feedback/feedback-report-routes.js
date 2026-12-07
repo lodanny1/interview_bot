@@ -79,6 +79,7 @@ function createFeedbackReportRouter({
   interviewRepository,
   feedbackRepository,
   feedbackService,
+  presentationRepository = require("./presentation-repository"),
   logger = console,
 }) {
   const router = express.Router();
@@ -228,21 +229,27 @@ function createFeedbackReportRouter({
         });
       }
 
-      const [messages, existing] = await Promise.all([
+      const [messages, existing, savedPresentation] = await Promise.all([
         interviewRepository.getInterviewMessages(sessionId),
         feedbackRepository.getFeedbackReport(
           user.id,
           sessionId
         ),
+        presentationRepository.getPresentationResult(user.id, sessionId),
       ]);
 
       const presentation = await buildPresentationAnalysis({
         session,
         messages,
         savedReport: existing?.report,
+        savedPresentation,
         generateAI: req.method === "POST",
         logger,
       });
+
+      if (req.method === "POST") {
+        await presentationRepository.savePresentationResult({ userId: user.id, sessionId, presentation });
+      }
 
       res.set("Cache-Control", "private, no-store");
 

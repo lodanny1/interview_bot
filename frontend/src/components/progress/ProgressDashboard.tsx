@@ -1,181 +1,70 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { ProgressReport } from "../../types/progress";
-import { delta, fillersPerMinute, previousValue, sortByDate } from "../../lib/progress/progress-metrics";
+import type { TargetProgress, TargetProgressSession } from "@/lib/progress/target-progress";
 import styles from "./progress.module.css";
 
-const formatDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const metrics = [
+  { key: "score", label: "Overall score", unit: "/100" },
+  { key: "fillers", label: "Filler words", unit: "%" },
+  { key: "pace", label: "Speaking pace", unit: " WPM" },
+  { key: "gaze", label: "Camera-facing gaze", unit: "%" },
+] as const;
+const groupKey = (group: TargetProgress) => group.target.id ?? "general";
+const date = (value: string) => new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const targetLabel = (group: TargetProgress) => [group.target.company, group.target.jobTitle].filter(Boolean).join(" — ");
 
-const typeLabel = (t: ProgressReport["type"]) => (t === "technical" ? "Technical" : "Behavioral");
-
-function Unavailable({ what }: { what: string }) {
-  return <p className={styles.muted}>{what} unavailable for this interview.</p>;
+function Trend({ sessions, metric }: { sessions: TargetProgressSession[]; metric: typeof metrics[number] }) {
+  const points = sessions.map(session => ({ session, value: session[metric.key] }));
+  if (!points.some(p => p.value !== null)) return <p className={styles.muted}>No {metric.label.toLowerCase()} measurements available yet.</p>;
+  const max = metric.key === "pace" ? Math.max(160, ...points.map(p => p.value ?? 0)) : 100;
+  return <div className={styles.chart} aria-label={`${metric.label} over time`}>
+    {points.map(({ session, value }) => <div key={session.id} role="img" aria-label={`${date(session.completedAt)}: ${value === null ? "Unavailable" : `${value}${metric.unit}`}`}>
+      <small>{value === null ? "N/A" : `${value}${metric.unit}`}</small>
+      <span className={styles.track}>{value !== null && <span className={styles.technical} style={{ height: `${value / max * 100}%` }} />}</span>
+      <small>{date(session.completedAt)}</small>
+    </div>)}
+  </div>;
 }
 
-function Change({ value, digits = 0, lowerIsBetter = false }: { value: number | null; digits?: number; lowerIsBetter?: boolean }) {
-  if (value === null) return null;
-  const rounded = Number(value.toFixed(digits));
-  if (rounded === 0) return <p className={styles.muted}>No change from previous</p>;
-  const good = lowerIsBetter ? rounded < 0 : rounded > 0;
-  return (
-    <p className={good ? styles.good : styles.bad}>
-      {rounded > 0 ? "↑ +" : "↓ "}{rounded.toFixed(digits)} from previous
-    </p>
-  );
-}
-
-function List({ title, items }: { title: string; items: { title: string; detail: string }[] }) {
-  return (
-    <section className={styles.card}>
-      <h2>{title}</h2>
-      {items.length === 0 ? <Unavailable what={title} /> : (
-        <ul className={styles.list}>
-          {items.map((i) => <li key={i.title}><strong>{i.title}</strong><span>{i.detail}</span></li>)}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-export default function ProgressDashboard({
-  reports,
-  readiness,
-}: {
-  reports: ProgressReport[];
-  // Interview Readiness Summary (Issue #34), shown under the heading.
-  readiness?: ReactNode;
-}) {
-  const ordered = sortByDate(reports);
-  // The selection lives in ?report= so it survives refresh and shared links.
-  const selectedId = useSearchParams().get("report");
-  const invalid = selectedId !== null && !reports.some((r) => r.id === selectedId);
-
-  const current = ordered.find((r) => r.id === selectedId) ?? ordered[ordered.length - 1];
-
-  function select(id: string) {
+export default function ProgressDashboard({ groups }: { groups: TargetProgress[] }) {
+  const params = useSearchParams();
+  const [metricKey, setMetricKey] = useState<typeof metrics[number]["key"]>("score");
+  const group = groups.find(g => groupKey(g) === params.get("target")) ?? groups.find(g => g.target.id !== null && g.sessions.length > 0) ?? groups[0];
+  const metric = metrics.find(m => m.key === metricKey) ?? metrics[0];
+  const sessions = [...(group?.sessions ?? [])].sort((a,b) => Date.parse(a.completedAt) - Date.parse(b.completedAt));
+  const scored = sessions.filter(s => s.score !== null);
+  const latest = scored[scored.length - 1];
+  const improvement = scored.length > 1 ? latest.score! - scored[0].score! : null;
+  const readiness = group?.summary.readinessScore ?? null;
+  function select(value: string) {
     const url = new URL(window.location.href);
-    url.searchParams.set("report", id);
+    url.searchParams.set("target", value);
+    url.searchParams.delete("report");
     window.history.replaceState(null, "", url);
   }
-
-  const header = (
-    <header>
-      <h1>Progress</h1>
-      <p className={styles.muted}>Track your mock interview performance over time.</p>
-    </header>
-  );
-
-  if (!current) {
-    return (
-      <main className={styles.page}>
-        {header}
-        {readiness}
-        <section className={`${styles.card} ${styles.readiness}`}>Complete a mock interview to see your progress here.</section>
-      </main>
-    );
-  }
-
-  const rate = fillersPerMinute(current);
-  const recent = ordered.slice(-8);
-  // Keep the selected interview visible even when it is older than the last 8.
-  const trend = recent.includes(current) ? recent : [current, ...recent.slice(1)];
-
-  return (
-    <main className={styles.page}>
-      {header}
-      {readiness}
-
-      <label className={styles.picker}>
-        <span>Feedback report</span>
-        <select value={current.id} onChange={(e) => select(e.target.value)}>
-          {[...ordered].reverse().map((r) => (
-            <option key={r.id} value={r.id}>
-              {formatDate(r.completedAt)} · {r.role} · {r.company} · {typeLabel(r.type)} · {r.durationMinutes} min · {r.overallScore === null ? "Not scored" : `Score ${r.overallScore}`}
-            </option>
-          ))}
-        </select>
-      </label>
-      {invalid && <p role="alert" className={styles.bad}>That report isn’t available. Showing your latest interview.</p>}
-
+  return <main className={styles.page}>
+    <header><h1>Interview Progress</h1><p className={styles.muted}>Track your preparation for each target interview.</p></header>
+    {group && <>
+      <label className={styles.picker}><span>Target interview</span><select value={groupKey(group)} onChange={e => select(e.target.value)}>
+        {groups.map(g => <option key={groupKey(g)} value={groupKey(g)}>{targetLabel(g)}{g.target.interviewDate ? ` · ${g.target.interviewDate}` : ""}</option>)}
+      </select></label>
+      <section className={styles.card}><h2>{targetLabel(group)}</h2><p className={styles.muted}>{group.target.interviewDate ? `Interview date: ${group.target.interviewDate}` : "No scheduled interview date"}</p></section>
       <div className={styles.top}>
-        <section className={`${styles.card} ${styles.readiness}`}>
-          <h2>Overall Readiness</h2>
-          <div className={styles.readinessBody}>
-          <div className={styles.readinessBody}>
-          {current.overallScore === null ? <Unavailable what="Score" /> : (
-            <>
-              <div className={styles.ring} style={{ "--score": current.overallScore } as React.CSSProperties}>
-                <div><b>{current.overallScore}</b><small>SCORE</small></div>
-              </div>
-              <Change value={delta(current.overallScore, previousValue(reports, current, (r) => r.overallScore))} />
-            </>
-          )}
-          </div>
-          </div>
-        </section>
-
-        <section className={styles.card}>
-          <h2>Score Trends</h2>
-          <p className={styles.legend}><i className={styles.technical} /> Technical <i className={styles.behavioral} /> Behavioral</p>
-          <div className={styles.chart}>
-            {trend.map((r) => (
-              <div
-                key={r.id}
-                role="img"
-                data-selected={r.id === current.id}
-                aria-label={`${formatDate(r.completedAt)}, ${typeLabel(r.type)}, ${r.overallScore ?? "not scored"}`}
-              >
-                <small>{r.overallScore ?? "N/A"}</small>
-                <span className={styles.track}>
-                  {r.overallScore !== null && <span className={styles[r.type]} style={{ height: `${r.overallScore}%` }} />}
-                </span>
-                <small>{formatDate(r.completedAt)}</small>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className={styles.card}>
-          <h2>Filler Words</h2>
-          <p className={styles.muted}>Per minute of speaking.</p>
-          {rate === null ? <Unavailable what="Filler analysis" /> : (
-            <>
-              <p className={styles.big}>{rate.toFixed(1)}</p>
-              <Change value={delta(rate, previousValue(reports, current, fillersPerMinute))} digits={1} lowerIsBetter />
-              <p className={styles.chips}>{current.fillerWords!.map((f) => <code key={f.word}>“{f.word}” ({f.count})</code>)}</p>
-            </>
-          )}
-        </section>
+        <section className={styles.card}><h2>Readiness</h2><p className={styles.big}>{readiness ?? "—"}</p><p className={styles.muted}>{group.summary.sessionsCounted} recent scored sessions{group.summary.confidence === "early" ? " · Early estimate" : ""}</p></section>
+        <section className={styles.card}><h2>Practice sessions</h2><p className={styles.big}>{sessions.length}</p><p className={styles.muted}>{scored.length} scored</p></section>
+        <section className={styles.card}><h2>Score change</h2><p className={styles.big}>{improvement === null ? "—" : `${improvement > 0 ? "+" : ""}${improvement}`}</p><p className={styles.muted}>First to latest scored session</p></section>
       </div>
-
-      <section className={styles.card}>
-        <h2>Skill Performance Breakdown</h2>
-        {current.skills.length === 0 ? <Unavailable what="Skill analysis" /> : (
-          <div className={styles.skills}>
-            {current.skills.map((s) => (
-              <div key={s.name}>
-                <p><strong>{s.name}</strong><span>{s.score === null ? "Not analyzed" : `${s.score}%`}</span></p>
-                {s.score !== null && <progress max={100} value={s.score} aria-label={s.name} />}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className={styles.card}>
-        <h2>Speaking Pace</h2>
-        {current.wordsPerMinute === null ? <Unavailable what="Pace analysis" /> : (
-          <p><span className={styles.big}>{current.wordsPerMinute}</span> wpm · target 130–150</p>
-        )}
-      </section>
-
-      <div className={styles.bottom}>
-        <List title="Strengths" items={current.strengths} />
-        <List title="Focus Areas" items={current.focusAreas} />
-      </div>
-    </main>
-  );
+      {sessions.length === 0 ? <section className={styles.card}><h2>No practice sessions yet</h2><p>Complete a mock interview for this target to start tracking your progress.</p><Link href="/interviews">Browse interviews</Link></section> : <>
+        <section className={styles.card}><h2>Performance trends</h2><label className={styles.picker}><span>Metric</span><select value={metricKey} onChange={e => setMetricKey(e.target.value as typeof metricKey)}>{metrics.map(m => <option key={m.key} value={m.key}>{m.label}</option>)}</select></label><Trend sessions={sessions} metric={metric} /></section>
+        <section className={styles.card}><h2>Recommended focus</h2>{group.summary.focus ? <p>{group.summary.focus.label} ({group.summary.focus.average}/100)</p> : <p className={styles.muted}>Complete a scored interview to identify your focus area.</p>}
+          <div className={styles.skills}>{group.summary.categories.map(c => <div key={c.key}><p><strong>{c.label}</strong><span>{c.average}/100</span></p><progress max={100} value={c.average} aria-label={c.label}/></div>)}</div>
+        </section>
+        {latest && <div className={styles.bottom}>{[{ title: "Latest strengths", items: latest.strengths }, { title: "Latest improvement areas", items: latest.improvements }].map(block => <section className={styles.card} key={block.title}><h2>{block.title}</h2>{block.items.length ? <ul className={styles.list}>{block.items.map((item,i) => <li key={i}>{item}</li>)}</ul> : <p className={styles.muted}>Unavailable</p>}</section>)}</div>}
+        <section className={styles.card}><h2>Related interview reports</h2><ul className={styles.list}>{[...sessions].reverse().map(s => <li key={s.id}><Link href={`/interviews/${encodeURIComponent(s.id)}`}><strong>{s.title}</strong><span> · {s.score === null ? "Not scored" : `${s.score}/100`}</span></Link><span className={styles.muted}>{date(s.completedAt)} · {s.mode === "avatar" ? "Video" : s.mode} · {s.status === "ABANDONED" ? "Abandoned" : "Completed"}</span></li>)}</ul></section>
+      </>}
+    </>}
+  </main>;
 }

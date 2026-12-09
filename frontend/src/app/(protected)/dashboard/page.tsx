@@ -1,15 +1,9 @@
 import {
   ArrowRight,
-  Building2,
-  CalendarDays,
   ChevronRight,
   Code2,
   BrainCircuit,
   Mic,
-  Info,
-  Play,
-  Gauge,
-  Timer,
   MessageSquare,
   type LucideIcon,
 } from "lucide-react";
@@ -17,7 +11,8 @@ import {
 import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { daysUntilPacific as daysUntil, formatPacificDate as formatDate, formatPacificTime as formatTime, isPacificToday as isToday } from "@/lib/target-job/interview-schedule";
+import UpcomingInterviewCards, { type ScheduledInterview, type ReadinessItem } from "@/components/dashboard/UpcomingInterviewCards";
+import { daysUntilPacific as daysUntil, formatPacificDate as formatDate, isPacificToday as isToday } from "@/lib/target-job/interview-schedule";
 
 /* ------------------------------------------------------------------ */
 /* Types (match the Express routes)                                    */
@@ -49,17 +44,6 @@ interface MeResponse {
   profile: UserProfile | null;
 }
 
-// GET /me/scheduled-interviews
-interface ScheduledInterview {
-  id: string;
-  jobTitle: string;
-  company: string | null;
-  interviewType: string;
-  difficulty: string | null;
-  scheduledAt: string | null;
-  durationMinutes: number;
-}
-
 // GET /interviews
 interface InterviewSessionSummary {
   id: string;
@@ -86,18 +70,6 @@ interface FeedbackResponse {
 type SessionWithScore = InterviewSessionSummary & {
   score: number | null;
 };
-
-// GET /me/readiness
-interface ReadinessItem {
-  targetJob: {
-    id: string;
-    jobTitle: string;
-    company: string | null;
-    interviewDate: string | null;
-  };
-  // Shape comes from readiness-calculator.js; only `status` is confirmed.
-  summary: Record<string, unknown> & { status?: string };
-}
 
 /* ------------------------------------------------------------------ */
 /* Data fetching                                                       */
@@ -185,28 +157,6 @@ async function loadRecentSessions(
       return { ...session, score: extractScore(report) };
     }),
   );
-}
-
-// Readiness percentage from the calculator's summary. Field name is a best
-// guess; confirm against readiness-calculator.js.
-function extractReadinessScore(
-  summary: ReadinessItem["summary"],
-): number | null {
-  const candidates = [
-    summary.score,
-    summary.readinessScore,
-    summary.overallScore,
-    summary.percent,
-    summary.overall,
-  ];
-
-  for (const value of candidates) {
-    if (typeof value === "number" && Number.isFinite(value)) {
-      return Math.round(value);
-    }
-  }
-
-  return null;
 }
 
 // The soonest upcoming interview date, else the first item the API returned.
@@ -313,11 +263,7 @@ export default async function DashboardPage() {
       </div>
 
       {/* Top Row */}
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-6">
-        <ReadinessCard readiness={readiness} />
-
-        <UpcomingCard upcoming={nextInterview} />
-      </div>
+      <UpcomingInterviewCards upcomingList={upcomingList} readinessItems={readinessData?.readiness ?? []} fallbackReadiness={readiness} />
 
       {/* Recent Practice Analysis */}
       <section className="p-6 bg-card rounded-2xl border border-line-subtle shadow-sm">
@@ -355,195 +301,6 @@ export default async function DashboardPage() {
 /* ------------------------------------------------------------------ */
 /* Components                                                          */
 /* ------------------------------------------------------------------ */
-
-function ReadinessCard({ readiness }: { readiness: ReadinessItem | null }) {
-  const score = readiness ? extractReadinessScore(readiness.summary) : null;
-  const isReady = readiness?.summary.status === "ready" && score !== null;
-  const pct = Math.min(100, Math.max(0, score ?? 0));
-
-  const interviewDate = readiness?.targetJob.interviewDate ?? null;
-  const days = interviewDate ? daysUntil(interviewDate) : null;
-
-  let countdown = "No interview date set";
-  if (days !== null) {
-    if (days < 0) countdown = "Interview date has passed";
-    else if (days === 0) countdown = "Interview is today";
-    else if (days === 1) countdown = "Interview is tomorrow";
-    else countdown = `Interview in ${days} days`;
-  }
-
-  return (
-    <div className="p-6 bg-card rounded-2xl border border-line-subtle shadow-sm flex flex-col">
-      <div className="flex items-start justify-between mb-4">
-        <div className="min-w-0">
-          <h3 className="text-xl font-medium text-primary">Readiness</h3>
-
-          <p className="text-sm text-tertiary truncate">
-            {readiness
-              ? [readiness.targetJob.jobTitle, readiness.targetJob.company]
-                  .filter(Boolean)
-                  .join(" · ")
-              : "Interview readiness"}
-          </p>
-        </div>
-
-        <div className="w-9 h-9 shrink-0 rounded-full bg-tinted flex items-center justify-center">
-          <Gauge className="w-5 h-5 text-cta" />
-        </div>
-      </div>
-
-      {readiness ? (
-        <>
-          <div className="flex-1 flex items-center justify-center py-2">
-            <div className="relative w-28 h-28">
-              <svg className="w-28 h-28 -rotate-90" viewBox="0 0 36 36">
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="15.9155"
-                  fill="none"
-                  stroke="var(--border-subtle)"
-                  strokeWidth="3"
-                />
-
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="15.9155"
-                  fill="none"
-                  stroke="var(--bg-cta)"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeDasharray={`${isReady ? pct : 0}, 100`}
-                />
-              </svg>
-
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-3xl font-medium text-primary leading-none">
-                  {isReady ? `${pct}%` : "—"}
-                </span>
-
-                <span className="font-mono text-[11px] text-tertiary mt-1">
-                  {isReady ? "ready" : "no score yet"}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 px-3 py-2 rounded-full bg-success-bg text-center">
-            <span className="font-mono text-xs text-success-text">
-              {countdown}
-            </span>
-          </div>
-        </>
-      ) : (
-        <div className="flex-1 flex flex-col items-center justify-center gap-3 py-6 text-center">
-          <p className="text-tertiary">
-            Add an interview date to a target job and practice to see how ready
-            you are.
-          </p>
-
-          <Link
-            href="/progress"
-            className="text-sm font-semibold text-link hover:text-link-hover"
-          >
-            Go to Progress
-          </Link>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function UpcomingCard({
-  upcoming,
-}: {
-  upcoming: (ScheduledInterview & { scheduledAt: string }) | null;
-}) {
-  if (!upcoming) {
-    return (
-      <div className="p-6 rounded-2xl bg-nav-section text-white shadow-sm flex flex-col justify-between min-h-[250px]">
-        <span className="inline-flex w-fit items-center gap-2 px-3 py-1 rounded-full bg-white/15 font-mono text-xs uppercase tracking-wider">
-          <CalendarDays className="w-3.5 h-3.5" />
-          Upcoming
-        </span>
-
-        <div>
-          <h3 className="text-3xl font-bold tracking-tight mb-3">
-            Nothing scheduled
-          </h3>
-
-          <p className="text-white/85 mb-6">
-            Add an interview to your calendar to start a prep session.
-          </p>
-
-          <Link
-            href="/calendar"
-            className="inline-flex items-center gap-2 px-5 py-3 bg-white text-nav-section text-sm font-semibold rounded-lg hover:bg-white/90 transition-colors"
-          >
-            <CalendarDays className="w-4 h-4" />
-            Open Calendar
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="p-6 rounded-2xl bg-nav-section text-white shadow-sm flex flex-col justify-between min-h-[250px]">
-      <div className="flex items-start justify-between">
-        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 font-mono text-xs uppercase tracking-wider">
-          <CalendarDays className="w-3.5 h-3.5" />
-          {isToday(upcoming.scheduledAt)
-            ? "Upcoming Today"
-            : `Upcoming · ${formatDate(upcoming.scheduledAt)}`}
-        </span>
-
-        <span className="text-2xl font-medium">
-          {formatTime(upcoming.scheduledAt)}
-        </span>
-      </div>
-
-      <div>
-        <h3 className="text-4xl font-bold tracking-tight mb-3">
-          {upcoming.jobTitle}
-        </h3>
-
-        <div className="flex items-center gap-6 text-white/85 mb-6">
-          {upcoming.company && (
-            <span className="flex items-center gap-2">
-              <Building2 className="w-5 h-5" />
-              {upcoming.company}
-            </span>
-          )}
-
-          <span className="flex items-center gap-2">
-            <Timer className="w-5 h-5" />
-            {upcoming.durationMinutes} Min • {upcoming.interviewType}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Link
-            href="/calendar"
-            className="inline-flex items-center gap-2 px-5 py-3 bg-white text-nav-section text-sm font-semibold rounded-lg hover:bg-white/90 transition-colors"
-          >
-            <Play className="w-4 h-4" />
-            Start Prep Session
-          </Link>
-
-          <Link
-            href="/calendar"
-            className="inline-flex items-center gap-2 px-5 py-3 border border-white/40 text-white text-sm font-semibold rounded-lg hover:bg-white/10 transition-colors"
-          >
-            <Info className="w-4 h-4" />
-            View Details
-          </Link>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 const modeIcons: Record<string, LucideIcon> = {
   text: Code2,

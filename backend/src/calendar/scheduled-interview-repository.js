@@ -7,6 +7,7 @@ const { createPool } = require("../db/postgres");
 
 const COLUMNS = `
   id,
+  target_job_id,
   job_title,
   company,
   interview_type,

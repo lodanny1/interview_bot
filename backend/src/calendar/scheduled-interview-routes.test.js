@@ -5,6 +5,7 @@ const express = require("express");
 const { createScheduledInterviewRouter } = require("./scheduled-interview-routes");
 
 const ID = "11111111-2222-3333-4444-555555555555";
+const TARGET_ID = "22222222-3333-4444-5555-666666666666";
 const OTHER_ID = "99999999-2222-3333-4444-555555555555";
 
 async function withServer(router, run) {
@@ -31,6 +32,7 @@ function row(overrides = {}) {
   return {
     id: ID,
     user_id: "user-123",
+    target_job_id: TARGET_ID,
     job_title: "Senior Frontend Engineer",
     company: "Acme",
     interview_type: "behavioral",
@@ -126,6 +128,7 @@ test("GET lists the user's interviews in the response shape", async () => {
     assert.equal(body.scheduledInterviews.length, 1);
     assert.deepEqual(body.scheduledInterviews[0], {
       id: ID,
+      targetJobId: TARGET_ID,
       jobTitle: "Senior Frontend Engineer",
       company: "Acme",
       interviewType: "behavioral",

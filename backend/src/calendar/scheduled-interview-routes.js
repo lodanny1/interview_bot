@@ -25,6 +25,7 @@ function toIso(value) {
 function toScheduledInterview(row) {
   return {
     id: row.id,
+    targetJobId: row.target_job_id || null,
     jobTitle: row.job_title,
     company: row.company || null,
     interviewType: row.interview_type,

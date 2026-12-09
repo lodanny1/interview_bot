@@ -7,9 +7,17 @@
 // shows the same calendar.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  RefreshCw,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
+import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
 import { cn } from "@/lib/utils";
 import {
   addDays,
@@ -35,7 +43,10 @@ import {
   type ScheduledInterviewInput,
 } from "@/lib/calendar/scheduled-interview";
 import { CalendarGrid } from "./CalendarGrid";
-import { InterviewFormDialog, type FormSubmitResult } from "./InterviewFormDialog";
+import {
+  InterviewFormDialog,
+  type FormSubmitResult,
+} from "./InterviewFormDialog";
 import { NextSessionCard } from "./NextSessionCard";
 import { PrepChecklist } from "./PrepChecklist";
 
@@ -71,7 +82,9 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [interviews, setInterviews] = useState<ScheduledInterview[]>([]);
   const [view, setView] = useState<View>("month");
-  const [cursor, setCursor] = useState(() => startOfDay(fixedNow ?? new Date()));
+  const [cursor, setCursor] = useState(() =>
+    startOfDay(fixedNow ?? new Date()),
+  );
   const [dialog, setDialog] = useState<DialogState>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [checklistSaving, setChecklistSaving] = useState(false);
@@ -79,7 +92,10 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
   // Checklist saves are queued so quick clicks don't race each other.
   const checklistQueue = useRef<{
     inFlight: boolean;
-    pending: { interview: ScheduledInterview; checklist: ChecklistItem[] } | null;
+    pending: {
+      interview: ScheduledInterview;
+      checklist: ChecklistItem[];
+    } | null;
     confirmed: Map<string, ScheduledInterview>;
   }>({ inFlight: false, pending: null, confirmed: new Map() });
 
@@ -102,14 +118,21 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
 
   const days = useMemo(
     () =>
-      view === "month" ? monthGrid(cursor.getFullYear(), cursor.getMonth(), now) : weekGrid(cursor, now),
-    [view, cursor, now]
+      view === "month"
+        ? monthGrid(cursor.getFullYear(), cursor.getMonth(), now)
+        : weekGrid(cursor, now),
+    [view, cursor, now],
   );
 
-  const upcoming = useMemo(() => nextInterview(interviews, now), [interviews, now]);
+  const upcoming = useMemo(
+    () => nextInterview(interviews, now),
+    [interviews, now],
+  );
 
   function move(step: -1 | 1) {
-    setCursor((current) => (view === "month" ? addMonths(current, step) : addDays(current, step * 7)));
+    setCursor((current) =>
+      view === "month" ? addMonths(current, step) : addDays(current, step * 7),
+    );
   }
 
   function goToToday() {
@@ -119,7 +142,11 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
   function changeView(next: View) {
     if (next === view) return;
     // Keep the same place: week view opens on today if it's in the shown month.
-    if (next === "week" && cursor.getMonth() === now.getMonth() && cursor.getFullYear() === now.getFullYear()) {
+    if (
+      next === "week" &&
+      cursor.getMonth() === now.getMonth() &&
+      cursor.getFullYear() === now.getFullYear()
+    ) {
       setCursor(startOfDay(now));
     }
     setView(next);
@@ -130,7 +157,9 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
     setView("week");
   }
 
-  async function handleSubmit(input: ScheduledInterviewInput): Promise<FormSubmitResult> {
+  async function handleSubmit(
+    input: ScheduledInterviewInput,
+  ): Promise<FormSubmitResult> {
     const editing = dialog?.mode === "edit" ? dialog.interview : null;
     const result = await saveScheduledInterview(input, editing?.id);
 
@@ -148,7 +177,8 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
     setNotice(null);
     // Show the month the interview landed in.
     const when = new Date(result.interview.scheduledAt);
-    if (view === "month") setCursor(new Date(when.getFullYear(), when.getMonth(), 1));
+    if (view === "month")
+      setCursor(new Date(when.getFullYear(), when.getMonth(), 1));
     else setCursor(startOfDay(when));
     return { ok: true };
   }
@@ -178,7 +208,7 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
     const result = await saveScheduledInterview(
       toInput(interview, { checklist }),
       interview.id,
-      CALENDAR_MESSAGES.checklistFailed
+      CALENDAR_MESSAGES.checklistFailed,
     );
 
     queue.inFlight = false;
@@ -206,28 +236,28 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
   function handleChecklistChange(checklist: ChecklistItem[]) {
     if (!upcoming) return;
     const queue = checklistQueue.current;
-    if (!queue.confirmed.has(upcoming.id)) queue.confirmed.set(upcoming.id, upcoming);
+    if (!queue.confirmed.has(upcoming.id))
+      queue.confirmed.set(upcoming.id, upcoming);
 
     setInterviews((list) => upsert(list, { ...upcoming, checklist }));
     queue.pending = { interview: upcoming, checklist };
     void flushChecklist();
   }
 
-  const title = view === "month" ? formatMonthTitle(cursor) : formatWeekTitle(cursor);
+  const title =
+    view === "month" ? formatMonthTitle(cursor) : formatWeekTitle(cursor);
 
   return (
-    <div className="mx-auto max-w-7xl p-4 sm:p-8">
-      <header>
-        <h1 className="text-3xl font-semibold text-primary sm:text-4xl">Calendar</h1>
-        <p className="mt-2 text-secondary">
-          Schedule your upcoming interviews and review prep material to prepare.
-        </p>
-      </header>
+    <PageContainer>
+      <PageHeader
+        title="Calendar"
+        subtitle="Schedule your upcoming interviews and review prep material to prepare."
+      />
 
       {notice && (
         <div
           role="alert"
-          className="mt-6 flex items-start justify-between gap-3 rounded-lg bg-error-bg px-4 py-3 text-sm text-error-text"
+          className="flex items-start justify-between gap-3 rounded-lg bg-error-bg px-4 py-3 text-sm text-error-text"
         >
           <span className="flex items-start gap-2">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -244,19 +274,24 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
         </div>
       )}
 
-      <div className="mt-8 flex flex-col gap-6 lg:flex-row lg:items-start">
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-app p-3">
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => move(-1)}
-                aria-label={view === "month" ? "Previous month" : "Previous week"}
+                aria-label={
+                  view === "month" ? "Previous month" : "Previous week"
+                }
                 className="rounded-lg p-1.5 text-primary hover:bg-hover"
               >
                 <ChevronLeft className="size-5" />
               </button>
-              <h2 aria-live="polite" className="min-w-0 text-xl font-medium text-primary sm:text-2xl">
+              <h2
+                aria-live="polite"
+                className="min-w-0 text-xl font-medium text-primary sm:text-2xl"
+              >
                 {title}
               </h2>
               <button
@@ -290,7 +325,9 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
                     onClick={() => changeView(option)}
                     className={cn(
                       "rounded-md px-4 py-1.5 text-sm font-medium",
-                      view === option ? "bg-tinted text-primary" : "text-secondary hover:bg-app"
+                      view === option
+                        ? "bg-tinted text-primary"
+                        : "text-secondary hover:bg-app",
                     )}
                   >
                     {option === "month" ? "Month" : "Week"}
@@ -299,7 +336,12 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
               </div>
               <Button
                 size="sm"
-                onClick={() => setDialog({ mode: "create", date: view === "week" ? cursor : now })}
+                onClick={() =>
+                  setDialog({
+                    mode: "create",
+                    date: view === "week" ? cursor : now,
+                  })
+                }
               >
                 <Plus className="size-4" aria-hidden />
                 Upcoming Interview
@@ -315,7 +357,9 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
               className="flex flex-col items-center gap-3 rounded-xl border border-line-subtle bg-card px-6 py-16 text-center"
             >
               <TriangleAlert className="size-8 text-error" aria-hidden />
-              <p className="max-w-sm text-sm text-secondary">{CALENDAR_MESSAGES.loadFailed}</p>
+              <p className="max-w-sm text-sm text-secondary">
+                {CALENDAR_MESSAGES.loadFailed}
+              </p>
               <Button variant="soft" size="sm" onClick={() => void load()}>
                 <RefreshCw className="size-4" aria-hidden />
                 Try again
@@ -328,7 +372,8 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
               {interviews.length === 0 && (
                 <p className="rounded-lg bg-info-bg px-4 py-3 text-sm text-info-text">
                   You haven&apos;t scheduled any interviews yet. Click a day or{" "}
-                  <span className="font-semibold">Upcoming Interview</span> to add one.
+                  <span className="font-semibold">Upcoming Interview</span> to
+                  add one.
                 </p>
               )}
               <CalendarGrid
@@ -336,14 +381,19 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
                 days={days}
                 interviews={interviews}
                 onSelectDay={(date) => setDialog({ mode: "create", date })}
-                onSelectInterview={(interview) => setDialog({ mode: "edit", interview })}
+                onSelectInterview={(interview) =>
+                  setDialog({ mode: "edit", interview })
+                }
                 onShowWeek={showWeek}
               />
             </>
           )}
         </div>
 
-        <aside className="w-full space-y-6 lg:w-80 lg:shrink-0" aria-label="Upcoming session">
+        <aside
+          className="w-full space-y-6 lg:w-80 lg:shrink-0"
+          aria-label="Upcoming session"
+        >
           {loadState === "ready" && (
             <>
               <NextSessionCard
@@ -362,7 +412,10 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
             </>
           )}
           {loadState === "loading" && (
-            <div className="h-72 animate-pulse rounded-2xl bg-app" aria-hidden />
+            <div
+              className="h-72 animate-pulse rounded-2xl bg-app"
+              aria-hidden
+            />
           )}
         </aside>
       </div>
@@ -377,7 +430,7 @@ export function InterviewCalendar({ now: fixedNow }: Props) {
           onClose={() => setDialog(null)}
         />
       )}
-    </div>
+    </PageContainer>
   );
 }
 
@@ -391,7 +444,10 @@ function CalendarSkeleton() {
       <div className="h-11 border-b border-line-subtle bg-app/60" />
       <div className="grid grid-cols-7">
         {Array.from({ length: 35 }, (_, i) => (
-          <div key={i} className="h-20 border-b border-r border-line-subtle p-2 sm:h-28">
+          <div
+            key={i}
+            className="h-20 border-b border-r border-line-subtle p-2 sm:h-28"
+          >
             <div className="h-3 w-5 animate-pulse rounded bg-app" />
           </div>
         ))}

@@ -1,6 +1,7 @@
 // Upload Resume page (Issue #06).
 // Users may save multiple resumes for different interview targets.
 
+import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -29,17 +30,11 @@ export default async function ResumePage() {
   }
 
   return (
-    <div className="w-full max-w-3xl p-10">
-      <header className="mb-8">
-        <h1 className="mb-2 text-4xl font-bold tracking-tight text-primary">
-          Resumes
-        </h1>
-
-        <p className="text-lg text-tertiary">
-          Save resumes for different roles so Interview Bot can personalize
-          each practice interview to the experience you want to highlight.
-        </p>
-      </header>
+    <PageContainer>
+      <PageHeader
+        title="Resumes"
+        subtitle="Save resumes for different roles so Interview Bot can personalize each practice interview to the experience you want to highlight."
+      />
 
       <ResumeUpload
         initialResumes={loaded.ok ? loaded.resumes : []}
@@ -49,6 +44,6 @@ export default async function ResumePage() {
             : RESUME_ERROR_MESSAGES.loadUnavailable
         }
       />
-    </div>
+    </PageContainer>
   );
 }

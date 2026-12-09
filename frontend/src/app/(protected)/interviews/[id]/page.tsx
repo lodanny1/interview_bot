@@ -1,19 +1,13 @@
 "use client";
 
-import {
-  useEffect,
-  useState,
-} from "react";
+import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
+
+import { useEffect, useState } from "react";
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
 
-import {
-  ArrowLeft,
-  MessageSquare,
-  Mic,
-  User,
-} from "lucide-react";
+import { ArrowLeft, MessageSquare, Mic, User } from "lucide-react";
 
 import { FeedbackReportPanel } from "@/components/feedback/FeedbackReportPanel";
 import { PresentationAnalysisPanel } from "@/components/feedback/PresentationAnalysisPanel";
@@ -42,7 +36,12 @@ import type {
   InterviewMode,
 } from "@/types/interview";
 
-const RESULT_TABS = ["Overview", "Answers", "Presentation", "Transcript"] as const;
+const RESULT_TABS = [
+  "Overview",
+  "Answers",
+  "Presentation",
+  "Transcript",
+] as const;
 type ResultTab = (typeof RESULT_TABS)[number];
 
 export default function InterviewHistoryDetailPage() {
@@ -59,37 +58,30 @@ export default function InterviewHistoryDetailPage() {
     }
   }, [tab]);
 
-  const sessionId =
-    typeof params.id === "string"
-      ? params.id
-      : "";
+  const sessionId = typeof params.id === "string" ? params.id : "";
 
-  const [session, setSession] =
-    useState<ActiveInterviewSession | null>(
-      null
-    );
+  const [session, setSession] = useState<ActiveInterviewSession | null>(null);
 
-  const [loading, setLoading] =
-    useState(Boolean(sessionId));
+  const [loading, setLoading] = useState(Boolean(sessionId));
 
-  const [error, setError] =
-    useState<string | null>(
-      sessionId
-        ? null
-        : "Interview session id is missing."
-    );
+  const [error, setError] = useState<string | null>(
+    sessionId ? null : "Interview session id is missing.",
+  );
 
   // Per Question Feedback (Issue #31); filled in by the feedback panel.
-  const [questionFeedback, setQuestionFeedback] =
-    useState<QuestionFeedback[]>([]);
+  const [questionFeedback, setQuestionFeedback] = useState<QuestionFeedback[]>(
+    [],
+  );
 
-  const [fillerMetrics, setFillerMetrics] =
-    useState<FillerMetrics | null>(null);
+  const [fillerMetrics, setFillerMetrics] = useState<FillerMetrics | null>(
+    null,
+  );
 
   // Interview Readiness Summary (Issue #34) reloads when the report's
   // status changes; filled in by the feedback panel.
-  const [feedbackStatus, setFeedbackStatus] =
-    useState<FeedbackStatus | "error" | null>(null);
+  const [feedbackStatus, setFeedbackStatus] = useState<
+    FeedbackStatus | "error" | null
+  >(null);
 
   useEffect(() => {
     if (!sessionId) {
@@ -104,39 +96,25 @@ export default function InterviewHistoryDetailPage() {
         setError(null);
 
         const response = await fetch(
-          `/api/interview/session?id=${encodeURIComponent(
-            sessionId
-          )}`,
+          `/api/interview/session?id=${encodeURIComponent(sessionId)}`,
           {
             method: "GET",
             cache: "no-store",
-          }
+          },
         );
 
-        const body = await response
-          .json()
-          .catch(() => null);
+        const body = await response.json().catch(() => null);
 
         if (!response.ok) {
-          throw new Error(
-            body?.error ||
-              "Unable to load interview."
-          );
+          throw new Error(body?.error || "Unable to load interview.");
         }
 
         const loadedSession = {
           ...body.session,
-          messages:
-            body.session.messages.map(
-              (
-                message: InterviewMessage
-              ) => ({
-                ...message,
-                timestamp: new Date(
-                  message.timestamp
-                ),
-              })
-            ),
+          messages: body.session.messages.map((message: InterviewMessage) => ({
+            ...message,
+            timestamp: new Date(message.timestamp),
+          })),
         };
 
         if (!cancelled) {
@@ -147,7 +125,7 @@ export default function InterviewHistoryDetailPage() {
           setError(
             loadError instanceof Error
               ? loadError.message
-              : "Unable to load interview."
+              : "Unable to load interview.",
           );
         }
       } finally {
@@ -167,19 +145,17 @@ export default function InterviewHistoryDetailPage() {
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <p className="text-sm text-gray-500">
-          Loading interview...
-        </p>
+        <p className="text-sm text-gray-500">Loading interview...</p>
       </div>
     );
   }
 
   if (error || !session) {
     return (
-      <div className="p-8">
+      <PageContainer>
         <Link
           href="/interviews"
-          className="mb-6 inline-flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
+          className="inline-flex items-center gap-2 self-start text-sm text-gray-600 hover:text-gray-900"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to interviews
@@ -190,11 +166,9 @@ export default function InterviewHistoryDetailPage() {
             Unable to load interview
           </h1>
 
-          <p className="mt-2 text-sm text-red-700">
-            {error}
-          </p>
+          <p className="mt-2 text-sm text-red-700">{error}</p>
         </div>
-      </div>
+      </PageContainer>
     );
   }
 
@@ -203,33 +177,32 @@ export default function InterviewHistoryDetailPage() {
   const speechMetrics = computeSpeechMetrics(getCandidateWords(session));
 
   // Review Speech Transcript (Issue #24): spoken / edited counts for the transcript header.
-  const recognizedSummary = summarizeRecognizedResponses(session.messages, session.mode);
+  const recognizedSummary = summarizeRecognizedResponses(
+    session.messages,
+    session.mode,
+  );
   const showRecognizedSummary =
     recognizedSummary.spoken > 0 || recognizedSummary.unavailable > 0;
 
   return (
-    <div className="mx-auto max-w-6xl p-4 sm:p-8">
+    <PageContainer>
       <Link
         href="/interviews"
-        className="mb-6 inline-flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
+        className="inline-flex items-center gap-2 self-start text-sm text-gray-600 hover:text-gray-900"
       >
         <ArrowLeft className="h-4 w-4" />
         Back to interviews
       </Link>
 
-      <div className="mb-8 flex items-start justify-between gap-6">
+      <div className="flex items-start justify-between gap-6">
         <div>
           <div className="mb-2 flex items-center gap-3">
-            <ModeIcon
-              mode={session.mode}
-            />
+            <ModeIcon mode={session.mode} />
 
-            <StatusBadge
-              status={session.status}
-            />
+            <StatusBadge status={session.status} />
           </div>
 
-          <h1 className="text-2xl font-bold text-gray-900">
+          <h1 className="text-4xl font-bold tracking-tight text-primary">
             {session.title}
           </h1>
 
@@ -242,23 +215,59 @@ export default function InterviewHistoryDetailPage() {
             href={`/interview/session?id=${encodeURIComponent(session.id)}`}
             className="inline-flex h-10 items-center rounded-full bg-gray-900 px-5 text-sm font-semibold text-white hover:bg-gray-700"
           >
-            {session.status === "PAUSED" ? "Resume Interview" : "Return to Interview"}
+            {session.status === "PAUSED"
+              ? "Resume Interview"
+              : "Return to Interview"}
           </Link>
         )}
       </div>
 
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <ResultMetric label="Overall score" value={overallScore === null ? "—" : `${overallScore}/100`} />
-        <ResultMetric label={session.mode === "avatar" ? "Camera-facing gaze" : "Interview mode"}
-          value={session.mode === "avatar" ? (gaze === null ? "—" : `${gaze.toFixed(1)}%`) : session.mode === "voice" ? "Voice" : "Text"} />
-        <ResultMetric label="Filler words" value={fillerMetrics?.status === "ready" ? `${fillerMetrics.data.fillerPercentage.toFixed(1)}%` : "—"} />
+        <ResultMetric
+          label="Overall score"
+          value={overallScore === null ? "—" : `${overallScore}/100`}
+        />
+        <ResultMetric
+          label={
+            session.mode === "avatar" ? "Camera-facing gaze" : "Interview mode"
+          }
+          value={
+            session.mode === "avatar"
+              ? gaze === null
+                ? "—"
+                : `${gaze.toFixed(1)}%`
+              : session.mode === "voice"
+                ? "Voice"
+                : "Text"
+          }
+        />
+        <ResultMetric
+          label="Filler words"
+          value={
+            fillerMetrics?.status === "ready"
+              ? `${fillerMetrics.data.fillerPercentage.toFixed(1)}%`
+              : "—"
+          }
+        />
       </div>
 
-      <nav aria-label="Interview results sections" className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-white p-1">
+      <nav
+        aria-label="Interview results sections"
+        className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-white p-1"
+      >
         {RESULT_TABS.map((item) => (
-          <button key={item} type="button" aria-pressed={tab === item}
+          <button
+            key={item}
+            type="button"
+            aria-pressed={tab === item}
             onClick={() => setTab(item)}
-            className={cn("min-w-fit flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600", tab === item ? "bg-blue-50 text-blue-700" : "text-gray-600 hover:bg-gray-50 hover:text-gray-900")}>
+            className={cn(
+              "min-w-fit flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600",
+              tab === item
+                ? "bg-blue-50 text-blue-700"
+                : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
+            )}
+          >
             {item}
           </button>
         ))}
@@ -267,121 +276,141 @@ export default function InterviewHistoryDetailPage() {
       {/* Keep report loaders mounted across tabs so changing views does not restart requests. */}
       <div hidden={tab !== "Overview"}>
         <div className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
-          <div onClick={(event) => {
-            const target = event.target;
-            if (!(target instanceof Element)) return;
-            const link = target.closest<HTMLAnchorElement>('a[href^="#question-feedback-"]');
-            if (link) setTab("Answers");
-          }}>
-            <FeedbackReportPanel sessionId={session.id} sessionStatus={session.status}
-              onOverallScore={setOverallScore} onQuestionFeedback={setQuestionFeedback} onFeedbackStatus={setFeedbackStatus} />
+          <div
+            onClick={(event) => {
+              const target = event.target;
+              if (!(target instanceof Element)) return;
+              const link = target.closest<HTMLAnchorElement>(
+                'a[href^="#question-feedback-"]',
+              );
+              if (link) setTab("Answers");
+            }}
+          >
+            <FeedbackReportPanel
+              sessionId={session.id}
+              sessionStatus={session.status}
+              onOverallScore={setOverallScore}
+              onQuestionFeedback={setQuestionFeedback}
+              onFeedbackStatus={setFeedbackStatus}
+            />
           </div>
           <aside className="space-y-6">
-          <div className="rounded-xl border border-gray-200 bg-white p-5">
-            <h2 className="font-semibold text-gray-900">
-              Session Details
-            </h2>
+            <div className="rounded-xl border border-gray-200 bg-white p-5">
+              <h2 className="font-semibold text-gray-900">Session Details</h2>
 
-            <dl className="mt-4 space-y-4 text-sm">
-              <DetailRow
-                label="Mode"
-                value={
-                  session.mode === "avatar" ? "Video" :
-                    session.mode.charAt(0).toUpperCase() + session.mode.slice(1)
-                }
-              />
+              <dl className="mt-4 space-y-4 text-sm">
+                <DetailRow
+                  label="Mode"
+                  value={
+                    session.mode === "avatar"
+                      ? "Video"
+                      : session.mode.charAt(0).toUpperCase() +
+                        session.mode.slice(1)
+                  }
+                />
 
-              <DetailRow
-                label="Status"
-                value={
-                  session.status
-                    .charAt(0) +
-                  session.status
-                    .slice(1)
-                    .toLowerCase()
-                }
-              />
+                <DetailRow
+                  label="Status"
+                  value={
+                    session.status.charAt(0) +
+                    session.status.slice(1).toLowerCase()
+                  }
+                />
 
-              <DetailRow
-                label="Duration"
-                value={`${session.durationMinutes} min`}
-              />
+                <DetailRow
+                  label="Duration"
+                  value={`${session.durationMinutes} min`}
+                />
 
-              <DetailRow
-                label="Started"
-                value={formatDateTime(
-                  session.startedAt
-                )}
-              />
+                <DetailRow
+                  label="Started"
+                  value={formatDateTime(session.startedAt)}
+                />
 
-              <DetailRow
-                label="Completion"
-                value={formatCompletionReason(
-                  session.completionReason
-                )}
-              />
-            </dl>
-          </div>
-            <ReadinessSummaryCard sessionId={session.id} sessionStatus={session.status} feedbackStatus={feedbackStatus} />
+                <DetailRow
+                  label="Completion"
+                  value={formatCompletionReason(session.completionReason)}
+                />
+              </dl>
+            </div>
+            <ReadinessSummaryCard
+              sessionId={session.id}
+              sessionStatus={session.status}
+              feedbackStatus={feedbackStatus}
+            />
           </aside>
         </div>
       </div>
 
       <div hidden={tab !== "Answers"}>
-        {questionFeedback.length > 0 ? <QuestionFeedbackList questions={questionFeedback} /> : (
+        {questionFeedback.length > 0 ? (
+          <QuestionFeedbackList questions={questionFeedback} />
+        ) : (
           <div className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-500">
-            {feedbackStatus === "ready" ? "No per-question feedback is available for this interview." : "Question feedback will appear when the report is ready. Check Overview for report status."}
+            {feedbackStatus === "ready"
+              ? "No per-question feedback is available for this interview."
+              : "Question feedback will appear when the report is ready. Check Overview for report status."}
           </div>
         )}
       </div>
 
       <div hidden={tab !== "Presentation"}>
-        <div className={cn("grid items-start gap-6", session.mode === "avatar" && "lg:grid-cols-[1fr_2fr]")}>
-          <SpeechAnalysisCard metrics={speechMetrics} fillerWords={<FillerMetric result={fillerMetrics} />} />
-          <PresentationAnalysisPanel sessionId={session.id} sessionStatus={session.status} mode={session.mode}
-            onFillerMetrics={setFillerMetrics} onGaze={setGaze} />
+        <div
+          className={cn(
+            "grid items-start gap-6",
+            session.mode === "avatar" && "lg:grid-cols-[1fr_2fr]",
+          )}
+        >
+          <SpeechAnalysisCard
+            metrics={speechMetrics}
+            fillerWords={<FillerMetric result={fillerMetrics} />}
+          />
+          <PresentationAnalysisPanel
+            sessionId={session.id}
+            sessionStatus={session.status}
+            mode={session.mode}
+            onFillerMetrics={setFillerMetrics}
+            onGaze={setGaze}
+          />
         </div>
       </div>
 
       <div hidden={tab !== "Transcript"}>
-          <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-            <div className="border-b border-gray-200 px-6 py-4">
-              <h2 className="font-semibold text-gray-900">
-                Interview Transcript
-              </h2>
+        <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <div className="border-b border-gray-200 px-6 py-4">
+            <h2 className="font-semibold text-gray-900">
+              Interview Transcript
+            </h2>
 
-              <p className="mt-1 text-sm text-gray-500">
-                Full conversation from this practice session.
+            <p className="mt-1 text-sm text-gray-500">
+              Full conversation from this practice session.
+            </p>
+
+            {showRecognizedSummary && (
+              <p className="mt-2 text-xs font-medium text-gray-600">
+                {RECOGNIZED_COPY.summary(recognizedSummary)}
               </p>
+            )}
+          </div>
 
-              {showRecognizedSummary && (
-                <p className="mt-2 text-xs font-medium text-gray-600">
-                  {RECOGNIZED_COPY.summary(recognizedSummary)}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-6 p-6">
-              {session.messages.length ===
-              0 ? (
-                <p className="text-sm text-gray-500">
-                  No messages were saved for this interview.
-                </p>
-              ) : (
-                session.messages.map(
-                  (message) => (
-                    <TranscriptMessage
-                      key={message.id}
-                      message={message}
-                      mode={session.mode}
-                    />
-                  )
-                )
-              )}
-            </div>
-          </section>
+          <div className="space-y-6 p-6">
+            {session.messages.length === 0 ? (
+              <p className="text-sm text-gray-500">
+                No messages were saved for this interview.
+              </p>
+            ) : (
+              session.messages.map((message) => (
+                <TranscriptMessage
+                  key={message.id}
+                  message={message}
+                  mode={session.mode}
+                />
+              ))
+            )}
+          </div>
+        </section>
       </div>
-    </div>
+    </PageContainer>
   );
 }
 
@@ -389,7 +418,9 @@ function ResultMetric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-5">
       <p className="text-sm font-medium text-gray-500">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tabular-nums text-gray-900">{value}</p>
+      <p className="mt-2 text-2xl font-semibold tabular-nums text-gray-900">
+        {value}
+      </p>
     </div>
   );
 }
@@ -405,8 +436,7 @@ function TranscriptMessage({
     <div
       className={cn(
         "flex max-w-[85%] items-start gap-3",
-        message.role === "candidate" &&
-          "ml-auto flex-row-reverse"
+        message.role === "candidate" && "ml-auto flex-row-reverse",
       )}
     >
       <div className="h-8 w-8 shrink-0 rounded-full bg-gray-200" />
@@ -415,10 +445,9 @@ function TranscriptMessage({
         <div
           className={cn(
             "rounded-2xl px-4 py-3 text-sm leading-relaxed",
-            message.role ===
-              "interviewer"
+            message.role === "interviewer"
               ? "bg-gray-100 text-gray-900"
-              : "bg-gray-700 text-white"
+              : "bg-gray-700 text-white",
           )}
         >
           {message.content}
@@ -427,15 +456,10 @@ function TranscriptMessage({
         <p
           className={cn(
             "mt-1 text-xs text-gray-400",
-            message.role ===
-              "candidate" &&
-              "text-right"
+            message.role === "candidate" && "text-right",
           )}
         >
-          {message.role ===
-          "interviewer"
-            ? "Interviewer"
-            : "You"}
+          {message.role === "interviewer" ? "Interviewer" : "You"}
         </p>
 
         <RecognizedResponseDetails message={message} mode={mode} />
@@ -444,31 +468,17 @@ function TranscriptMessage({
   );
 }
 
-function DetailRow({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-start justify-between gap-4">
-      <dt className="text-gray-500">
-        {label}
-      </dt>
+      <dt className="text-gray-500">{label}</dt>
 
-      <dd className="text-right font-medium text-gray-900">
-        {value}
-      </dd>
+      <dd className="text-right font-medium text-gray-900">{value}</dd>
     </div>
   );
 }
 
-function ModeIcon({
-  mode,
-}: {
-  mode: InterviewMode;
-}) {
+function ModeIcon({ mode }: { mode: InterviewMode }) {
   const icons = {
     text: MessageSquare,
     voice: Mic,
@@ -484,11 +494,7 @@ function ModeIcon({
   );
 }
 
-function StatusBadge({
-  status,
-}: {
-  status: ActiveInterviewSession["status"];
-}) {
+function StatusBadge({ status }: { status: ActiveInterviewSession["status"] }) {
   return (
     <span
       className={cn(
@@ -513,32 +519,24 @@ function StatusBadge({
   );
 }
 
-function formatDateTime(
-  value: string
-) {
+function formatDateTime(value: string) {
   const date = new Date(value);
 
-  if (
-    Number.isNaN(date.getTime())
-  ) {
+  if (Number.isNaN(date.getTime())) {
     return "—";
   }
 
-  return date.toLocaleString(
-    undefined,
-    {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    }
-  );
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 function formatCompletionReason(
-  reason:
-    | ActiveInterviewSession["completionReason"]
+  reason: ActiveInterviewSession["completionReason"],
 ) {
   if (reason === "TIME_LIMIT") {
     return "Time limit reached";

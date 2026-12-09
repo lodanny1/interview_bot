@@ -1,5 +1,7 @@
 "use client";
 
+import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
+
 import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -78,7 +80,7 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-line-subtle bg-card p-6 shadow-sm">
+    <section className="rounded-2xl border border-line-subtle bg-card p-6 shadow-sm">
       <div className="mb-5 flex items-center gap-2 border-b border-line-subtle pb-3">
         <Icon className="h-5 w-5 text-cta" aria-hidden />
         <h2 className="text-xl font-medium text-primary">{title}</h2>
@@ -359,7 +361,7 @@ export default function InterviewSetupForm() {
       />
 
       {/* Top bar */}
-      <header className="flex items-center justify-between border-b border-line-subtle bg-card px-6 py-4">
+      <header className="flex items-center justify-between border-b border-line-subtle bg-card px-4 py-4 md:px-10">
         <button
           type="button"
           onClick={() => router.back()}
@@ -378,12 +380,14 @@ export default function InterviewSetupForm() {
         </button>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl space-y-8 px-4 py-6 pb-10">
+      <PageContainer>
+        <PageHeader title="New Practice Interview" />
+
         <FormBanner state={state} />
 
         {/* Practice Goals */}
-        <section className="px-6">
-          <h1 className="text-2xl font-medium text-primary">Practice Goals</h1>
+        <section>
+          <h2 className="text-2xl font-medium text-primary">Practice Goals</h2>
           <p className="mt-1 text-sm text-secondary">
             Choose whether you want a general practice session or want to prepare for a
             scheduled interview.
@@ -683,7 +687,7 @@ export default function InterviewSetupForm() {
 
 
         </SectionCard>
-      </main>
+      </PageContainer>
     </form>
   );
 }

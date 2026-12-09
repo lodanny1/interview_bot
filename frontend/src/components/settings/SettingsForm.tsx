@@ -1,5 +1,7 @@
 "use client";
 
+import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
+
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -89,37 +91,31 @@ export function SettingsForm({
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6 p-8">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-primary">
-            Settings
-          </h1>
+    <PageContainer>
+      <PageHeader
+        title="Settings"
+        subtitle="Manage your profile, sync calendar, and notification preferences."
+        aside={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="soft"
+              onClick={handleDiscard}
+              disabled={!dirty || saving}
+            >
+              Discard
+            </Button>
 
-          <p className="text-sm text-secondary">
-            Manage your profile, sync calendar, and notification preferences.
-          </p>
-        </div>
+            <Button
+              onClick={handleSave}
+              disabled={!dirty || saving}
+            >
+              <Check className="size-4" aria-hidden />
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="soft"
-            onClick={handleDiscard}
-            disabled={!dirty || saving}
-          >
-            Discard
-          </Button>
-
-          <Button
-            onClick={handleSave}
-            disabled={!dirty || saving}
-          >
-            <Check className="size-4" aria-hidden />
-
-            {saving ? "Saving..." : "Save Changes"}
-          </Button>
-        </div>
-      </div>
+              {saving ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
+        }
+      />
 
       {message && (
         <p className="text-sm text-secondary">
@@ -149,6 +145,6 @@ export function SettingsForm({
           // Account deletion can be implemented later.
         }}
       />
-    </div>
+    </PageContainer>
   );
 }

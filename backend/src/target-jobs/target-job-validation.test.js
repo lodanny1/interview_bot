@@ -117,3 +117,15 @@ describe("validateTargetJob interview date", () => {
     assert.equal(withDate("2029-01-05").fieldErrors.interviewDate, MESSAGES.interviewDateOutOfRange);
   });
 });
+
+it("optional target metadata validates, clears, and rejects invalid options", () => {
+  const { validateTargetJob } = require("./target-job-validation");
+  const input = { jobTitle: "Engineer", description: "Build reliable software systems and collaborate with other engineers to design implement test and maintain useful applications for customers." };
+  const valid = validateTargetJob({ ...input, industry: "tech", roleLevel: "entry", experienceLevel: "0-1" });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.data.industry, "tech");
+  assert.equal(valid.data.roleLevel, "entry");
+  assert.equal(valid.data.experienceLevel, "0-1");
+  assert.equal(validateTargetJob({ ...input, industry: "" }).data.industry, null);
+  assert.equal(validateTargetJob({ ...input, industry: "invalid" }).ok, false);
+});

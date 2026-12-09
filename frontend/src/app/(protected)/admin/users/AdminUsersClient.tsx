@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { normalizeTier } from "@/lib/subscription-tier";
 
 export type AdminUser = {
   id: string;
@@ -167,7 +168,7 @@ export default function AdminUsersClient({
 
                     <TableCell>
                       <select
-                        value={user.access_tier}
+                        value={normalizeTier(user.access_tier)}
                         disabled={loading}
                         onChange={(event) =>
                           updateTier(
@@ -180,9 +181,8 @@ export default function AdminUsersClient({
                         <option value="BASIC">
                           BASIC
                         </option>
-                        <option value="PREMIUM">
-                          PREMIUM
-                        </option>
+                        <option value="STANDARD">STANDARD</option>
+                        <option value="PRO">PRO</option>
                       </select>
                     </TableCell>
 

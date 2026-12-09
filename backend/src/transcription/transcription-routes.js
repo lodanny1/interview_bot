@@ -42,6 +42,8 @@ function createTranscriptionRouter({
       return res.status(404).json({ error: "Interview session not found" });
     }
 
+    if (session.mode === "text") return res.status(403).json({ error: "Speech-to-text requires a voice or video interview" });
+
     // Paused and finished interviews don't take answers, so they get no URL.
     if (session.status !== "ACTIVE") {
       return res

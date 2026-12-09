@@ -10,6 +10,7 @@ interface Props {
   values: SettingsValues;
   onChange: SettingChangeHandler;
   onChangePhoto?: () => void;
+  tier: string;
 }
 
 function initialsOf(name: string) {
@@ -23,12 +24,12 @@ function initialsOf(name: string) {
   );
 }
 
-export function ProfileSection({ values, onChange, onChangePhoto }: Props) {
+export function ProfileSection({ values, onChange, onChangePhoto, tier }: Props) {
   return (
     <SettingsCard
       icon={User}
       title="Profile"
-      description="Your personal information and platform role"
+      description="Your personal information"
     >
       <div className="flex items-center gap-4">
         <Avatar
@@ -39,7 +40,7 @@ export function ProfileSection({ values, onChange, onChangePhoto }: Props) {
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-[15px] font-bold text-primary">
             {values.fullName}
-            <Badge>Pro</Badge>
+            <Badge>{tier}</Badge>
           </p>
           <p className="text-[13px] text-secondary">{values.email}</p>
         </div>
@@ -66,12 +67,6 @@ export function ProfileSection({ values, onChange, onChangePhoto }: Props) {
           value={values.email}
           onChange={(v) => onChange("email", v)}
           autoComplete="email"
-        />
-        <TextField
-          label="Role"
-          value={values.role}
-          onChange={(v) => onChange("role", v)}
-          className="sm:col-span-2"
         />
       </div>
     </SettingsCard>

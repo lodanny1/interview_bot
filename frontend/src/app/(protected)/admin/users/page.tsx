@@ -101,7 +101,7 @@ export default async function AdminUsersPage() {
   ).length;
 
   const premiumUsers = users.filter(
-    (user) => user.access_tier === "PREMIUM"
+    (user) => user.access_tier === "PREMIUM" || user.access_tier === "PRO"
   ).length;
 
   const adminUsers = users.filter(
@@ -127,7 +127,7 @@ export default async function AdminUsersPage() {
         />
 
         <StatCard
-          label="Premium Users"
+          label="Pro Users"
           value={premiumUsers}
         />
 

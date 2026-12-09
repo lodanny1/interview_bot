@@ -48,6 +48,7 @@ export async function startInterviewAction(
   const result = await startInterviewSession(idToken, validation.data);
 
   if (!result.ok) {
+    if (result.reason === "upgrade") return { formError: result.upgradeMessage, requiredTier: result.requiredTier };
     if (result.reason === "unauthenticated") return signInAgain;
     if (result.reason === "invalid") {
       return { formError: INTERVIEW_ERROR_MESSAGES.invalid, fieldErrors: result.fieldErrors };

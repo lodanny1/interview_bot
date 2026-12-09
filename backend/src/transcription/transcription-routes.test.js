@@ -89,6 +89,13 @@ describe("POST /interviews/:id/transcription", () => {
     assert.equal(presignCalls, 1);
   });
 
+  it("rejects transcription in text-only sessions", async () => {
+    sessions.set(`${USER.id}:${SESSION_ID}`, { id: SESSION_ID, status: "ACTIVE", mode: "text" });
+    const response = await post();
+    assert.equal(response.status, 403);
+    assert.equal(presignCalls, 0);
+  });
+
   it("rejects unauthenticated requests without signing", async () => {
     auth = { ok: false, status: 401, error: "Missing or invalid Authorization header" };
 

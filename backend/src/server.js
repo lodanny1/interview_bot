@@ -55,12 +55,16 @@ const readinessRepository = require("./readiness/readiness-repository");
 const { createScheduledInterviewRouter } = require("./calendar/scheduled-interview-routes");
 const scheduledInterviewRepository = require("./calendar/scheduled-interview-repository");
 
+const { createAccountRouter } = require("./users/account-routes");
+const { updateSubscription, createDeleteAccount } = require("./users/account-service");
+
 const app = express();
 app.disable("x-powered-by");
 
 const PORT = process.env.PORT || 4000;
 
 app.use(express.json());
+app.use(createAccountRouter({ requireActiveUser, verifyIdToken, updateSubscription, deleteAccount: createDeleteAccount() }));
 
 app.get("/health", (req, res) => {
   res.json({
@@ -509,7 +513,7 @@ app.use(
 app.use(
   createInterviewRouter({
     requireActiveUser,
-    repository: interviewRepository,
+    repository: { ...interviewRepository, createInterviewSession: input => interviewRepository.createInterviewSession({ ...input, enforceSubscription: true }) },
     aiService: interviewAiService,
     resumeContextService: interviewResumeContextService,
     audioStorage: interviewAudioStorage,
@@ -765,7 +769,7 @@ app.patch("/admin/users/:id/tier", async (req, res) => {
       displayName: payload.name || payload.email,
     });
 
-    if (currentUser.role !== "ADMIN") {
+    if (currentUser.role !== "ADMIN" || currentUser.account_status !== "ACTIVE") {
       return res.status(403).json({
         error: "Administrator access required",
       });
@@ -773,9 +777,9 @@ app.patch("/admin/users/:id/tier", async (req, res) => {
 
     const { tier } = req.body;
 
-    if (!["BASIC", "PREMIUM"].includes(tier)) {
+    if (!["BASIC", "STANDARD", "PRO", "PREMIUM"].includes(tier)) {
       return res.status(400).json({
-        error: "Tier must be BASIC or PREMIUM",
+        error: "Tier must be BASIC, STANDARD or PRO",
       });
     }
 
@@ -796,7 +800,7 @@ app.patch("/admin/users/:id/tier", async (req, res) => {
             access_tier,
             created_at
         `,
-        [tier, req.params.id]
+        [tier === "PRO" ? "PREMIUM" : tier, req.params.id]
       );
 
       if (result.rows.length === 0) {

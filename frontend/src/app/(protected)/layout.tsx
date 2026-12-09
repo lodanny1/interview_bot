@@ -2,8 +2,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { readSession } from "@/lib/auth/session-cookie";
+import { SubscriptionAccess } from "@/components/settings/SubscriptionAccess";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { SETUP_PATH } from "@/lib/setup/setup-form-state";
 import { mockMeResponse } from "@/mocks/mock-auth-user";
 
 type MeResponse = {
@@ -72,18 +72,14 @@ export default async function DashboardLayout({
     }
   }
 
-  const { user, setupCompleted } = await getCurrentUser();
-
-  if (!useMockData && setupCompleted === false) {
-    redirect(SETUP_PATH);
-  }
+  const { user } = await getCurrentUser();
 
   return (
   <div className="flex h-screen overflow-hidden">
     <Sidebar user={user} />
 
     <main className="flex-1 overflow-y-auto bg-card">
-      {children}
+      <SubscriptionAccess tier={user.access_tier}>{children}</SubscriptionAccess>
     </main>
   </div>
 );

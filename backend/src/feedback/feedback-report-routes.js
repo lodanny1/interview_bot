@@ -17,6 +17,8 @@
 // Dependencies are injected so these routes can be tested without a database.
 
 const express = require("express");
+const { allows, filterReport } = require("../users/subscription-policy");
+function visibleFeedback(feedback, tier) { return { ...feedback, report: filterReport(feedback.report, tier) }; }
 
 const {
   buildPresentationAnalysis,
@@ -119,7 +121,7 @@ function createFeedbackReportRouter({
 
       const row = await feedbackRepository.getFeedbackReport(user.id, sessionId);
 
-      return res.status(200).json({ feedback: toFeedbackResponse(sessionId, row) });
+      return res.status(200).json({ feedback: visibleFeedback(toFeedbackResponse(sessionId, row), user.access_tier) });
     } catch (error) {
       logger.error("GET /interviews/:id/feedback failed:", error);
 
@@ -162,7 +164,7 @@ function createFeedbackReportRouter({
 
         return res
           .status(feedback.status === "generating" ? 202 : 200)
-          .json({ feedback });
+          .json({ feedback: visibleFeedback(feedback, user.access_tier) });
       }
 
       claimed = true;
@@ -178,7 +180,7 @@ function createFeedbackReportRouter({
         reason: result.reason || null,
       });
 
-      return res.status(200).json({ feedback: toFeedbackResponse(sessionId, saved) });
+      return res.status(200).json({ feedback: visibleFeedback(toFeedbackResponse(sessionId, saved), user.access_tier) });
     } catch (error) {
       logger.error("POST /interviews/:id/feedback failed:", error);
 
@@ -207,6 +209,7 @@ function createFeedbackReportRouter({
     const user = await authenticate(req, res);
 
     if (!user) return;
+    if (!allows(user.access_tier, "STANDARD")) return res.status(402).json({ error: "Presentation analysis requires Standard", code: "upgrade_required", requiredTier: "STANDARD" });
 
     const sessionId = req.params.id;
 
@@ -253,7 +256,7 @@ function createFeedbackReportRouter({
 
       res.set("Cache-Control", "private, no-store");
 
-      return res.status(200).json({ presentation });
+      return res.status(200).json({ presentation: allows(user.access_tier, "PRO") ? presentation : { ...presentation, visualFeedback: null } });
     } catch (error) {
       logger.error("[presentation] Request failed:", error);
 

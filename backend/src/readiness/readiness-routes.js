@@ -22,6 +22,7 @@
 // Dependencies are injected so these routes can be tested without a database.
 
 const express = require("express");
+const { allows } = require("../users/subscription-policy");
 
 const { calculateReadiness } = require("./readiness-calculator");
 
@@ -331,11 +332,11 @@ function createReadinessRouter({
               feedbackStatus: session.feedbackStatus,
               report: report ? { overallScore: report.overallScore, summary: report.summary,
                 categories: report.categories, strengths: report.strengths,
-                improvements: report.improvements, fillerMetrics: report.fillerMetrics } : null,
-              fillerMetrics: session.presentationFillerMetrics || report?.fillerMetrics || null,
+                improvements: report.improvements, fillerMetrics: allows(user.access_tier, "PRO") ? report.fillerMetrics : null } : null,
+              fillerMetrics: allows(user.access_tier, "PRO") ? session.presentationFillerMetrics || report?.fillerMetrics || null : null,
               // Word timings are used only by the server-rendered progress page.
-              answers: session.answers.map(({ words }) => ({ role: "candidate", words })),
-              gaze: visual?.status === "ready" ? visual.cameraFacingPercentage : null,
+              answers: allows(user.access_tier, "PRO") ? session.answers.map(({ words }) => ({ role: "candidate", words })) : [],
+              gaze: allows(user.access_tier, "PRO") && visual?.status === "ready" ? visual.cameraFacingPercentage : null,
             };
           }),
         };

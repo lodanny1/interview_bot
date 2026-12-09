@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { SettingsForm } from "@/components/settings/SettingsForm";
 import type { Plan, SettingsValues } from "@/types/settings";
+import { tierLabel } from "@/lib/subscription-tier";
 import { mockMeResponse } from "@/mocks/mock-auth-user";
 
 type MeResponse = {
@@ -95,18 +96,12 @@ export default async function SettingsPage() {
     weeklyDigest: false,
   };
 
-  const plan: Plan =
-    user.access_tier === "PREMIUM"
-      ? {
-          name: "Premium",
-          price: "Premium plan",
-          status: "Active",
-        }
-      : {
-          name: "Basic",
-          price: "Free",
-          status: "Active",
-        };
+  const name = tierLabel(user.access_tier);
+  const plan: Plan = {
+    name,
+    price: name === "Basic" ? "Free" : name === "Standard" ? "$10/month" : "$15/month",
+    status: "Active",
+  };
 
   return (
     <SettingsForm

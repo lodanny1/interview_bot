@@ -154,6 +154,20 @@ function validateTargetJob(body, { today = new Date() } = {}) {
     fieldErrors.description = MESSAGES.descriptionTooShort;
   }
 
+  const details = {};
+  const allowedDetails = {
+    industry: ["tech", "finance", "healthcare", "consulting"],
+    roleLevel: ["intern", "entry", "mid", "senior", "lead"],
+    experienceLevel: ["0-1", "1-3", "3-5", "5-10", "10+"],
+  };
+  for (const [key, allowed] of Object.entries(allowedDetails)) {
+    if (!Object.prototype.hasOwnProperty.call(input, key)) continue;
+    const value = input[key];
+    if (value === null || value === "") details[key] = null;
+    else if (allowed.includes(value)) details[key] = value;
+    else fieldErrors[key] = "Select a valid option.";
+  }
+
   const interviewDate = validateInterviewDate(input, today);
 
   if (interviewDate.error) {
@@ -170,6 +184,7 @@ function validateTargetJob(body, { today = new Date() } = {}) {
       jobTitle,
       company: company || null,
       description,
+      ...details,
       ...(interviewDate.present && { interviewDate: interviewDate.value }),
     },
   };

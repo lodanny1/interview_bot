@@ -1,5 +1,7 @@
 "use client";
 
+import { tierLabel } from "@/lib/subscription-tier";
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -139,7 +141,7 @@ export function Sidebar({ user }: { user: SidebarUser }) {
 
   const displayName = user.display_name?.trim() || user.email.split("@")[0];
 
-  const plan = user.access_tier === "PREMIUM" ? "Premium plan" : "Basic plan";
+  const plan = `${tierLabel(user.access_tier)} plan`;
 
   const accountPlan = user.role === "ADMIN" ? `Admin · ${plan}` : plan;
 

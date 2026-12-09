@@ -45,7 +45,7 @@ async function startServer() {
   };
 
   const router = createInterviewRouter({
-    requireActiveUser: async () => ({ ok: true, user: { id: "u1" } }),
+    requireActiveUser: async () => ({ ok: true, user: { id: "u1", access_tier: "PREMIUM" } }),
     repository,
     aiService: { generateFollowUpQuestion: async () => ({ text: "Next question?" }) },
     logger: { error() {} },

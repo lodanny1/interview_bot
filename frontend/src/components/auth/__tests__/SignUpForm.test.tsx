@@ -16,7 +16,6 @@ afterEach(cleanup);
 const NAME = "Alex Rivera";
 const EMAIL = "alex@example.com";
 const PASSWORD = "Interview1!";
-const ROLE = "Software Engineer";
 
 function setup(action: SignUpAction) {
   const user = userEvent.setup();
@@ -27,11 +26,10 @@ function setup(action: SignUpAction) {
   const terms = () => screen.getByRole("checkbox") as HTMLInputElement;
 
   async function fillDetails(values: Partial<Record<string, string | boolean>> = {}) {
-    const v = { name: NAME, email: EMAIL, password: PASSWORD, role: ROLE, terms: true, ...values };
+    const v = { name: NAME, email: EMAIL, password: PASSWORD, terms: true, ...values };
     if (v.name) await user.type(field("Full name"), String(v.name));
     if (v.email) await user.type(field("Email"), String(v.email));
     if (v.password) await user.type(field("Password"), String(v.password));
-    if (v.role) await user.type(field(/Target role/), String(v.role));
     if (v.terms) await user.click(terms());
   }
 
@@ -60,7 +58,7 @@ describe("SignUpForm", () => {
     expect(field("Full name").type).toBe("text");
     expect(field("Email").type).toBe("email");
     expect(field("Password").type).toBe("password");
-    expect(field(/Target role/).required).toBe(false);
+    expect(screen.queryByLabelText(/Target role/)).toBeNull();
     expect(terms().checked).toBe(false);
     expect(screen.queryByLabelText(/Confirm password/)).toBeNull();
     expect(createButton().disabled).toBe(false);
@@ -149,7 +147,7 @@ describe("SignUpForm", () => {
     expect(sent.get("name")).toBe(NAME);
     expect(sent.get("email")).toBe(EMAIL);
     expect(sent.get("password")).toBe(PASSWORD);
-    expect(sent.get("targetRole")).toBe(ROLE);
+    expect(sent.has("targetRole")).toBe(false);
     expect(sent.get("agreeTerms")).toBe("on");
 
     expect(await screen.findByLabelText("Verification code")).toBeTruthy();

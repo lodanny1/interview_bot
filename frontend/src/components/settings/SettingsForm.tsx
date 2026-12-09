@@ -3,10 +3,10 @@
 import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ProfileSection } from "./sections/ProfileSection";
-import { CalendarSection } from "./sections/CalendarSection";
 import { NotificationsSection } from "./sections/NotificationsSection";
 import { SubscriptionSection } from "./sections/SubscriptionSection";
 import { DangerSection } from "./sections/DangerSection";
@@ -25,6 +25,7 @@ export function SettingsForm({
   initialValues,
   plan,
 }: Props) {
+  const router = useRouter();
   const [saved, setSaved] =
     useState<SettingsValues>(initialValues);
 
@@ -32,6 +33,8 @@ export function SettingsForm({
     useState<SettingsValues>(initialValues);
 
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const onChange: SettingChangeHandler = (key, value) => {
@@ -72,6 +75,7 @@ export function SettingsForm({
 
       setSaved(values);
       setMessage("Settings saved.");
+      router.refresh();
     } catch (error) {
       console.error("Failed to save settings:", error);
 
@@ -85,6 +89,26 @@ export function SettingsForm({
     }
   }
 
+  async function handleDelete() {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const response = await fetch("/api/settings/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: "DELETE" }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to delete account.");
+      window.location.assign("/login");
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Unable to delete account. Please retry.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   function handleDiscard() {
     setValues(saved);
     setMessage(null);
@@ -94,7 +118,7 @@ export function SettingsForm({
     <PageContainer>
       <PageHeader
         title="Settings"
-        subtitle="Manage your profile, sync calendar, and notification preferences."
+        subtitle="Manage your profile and notification preferences."
         aside={
           <div className="flex items-center gap-2">
             <Button
@@ -124,11 +148,7 @@ export function SettingsForm({
       )}
 
       <ProfileSection
-        values={values}
-        onChange={onChange}
-      />
-
-      <CalendarSection
+        tier={plan.name}
         values={values}
         onChange={onChange}
       />
@@ -141,9 +161,9 @@ export function SettingsForm({
       <SubscriptionSection plan={plan} />
 
       <DangerSection
-        onDeleteConfirmed={() => {
-          // Account deletion can be implemented later.
-        }}
+        onDeleteConfirmed={handleDelete}
+        deleting={deleting}
+        error={deleteError}
       />
     </PageContainer>
   );

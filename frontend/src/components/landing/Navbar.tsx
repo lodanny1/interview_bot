@@ -28,8 +28,8 @@ export default function Navbar({ sectionBase = "" }: { sectionBase?: string }) {
       <nav className={`nav-links ${menuOpen ? "open" : ""}`}>
         <a href={`${sectionBase}#features`} onClick={closeMenu}>Features</a>
         <a href={`${sectionBase}#how-it-works`} onClick={closeMenu}>How It Works</a>
-        <a href={`${sectionBase}#pricing`} onClick={closeMenu}>Pricing</a>
         <a href={`${sectionBase}#faq`} onClick={closeMenu}>FAQ</a>
+        <Link href="/pricing" onClick={closeMenu}>Pricing</Link>
         {/* These two only show inside the phone menu */}
         <Link href="/login" className="mobile-only" onClick={closeMenu}>Sign In</Link>
         <Link href="/signup" className="mobile-only" onClick={closeMenu}>Start Practicing</Link>

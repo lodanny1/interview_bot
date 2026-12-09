@@ -3,6 +3,7 @@ const {
 } = require("./interview-polly-service");
 
 const express = require("express");
+const { enforceMode, filterMessages } = require("../users/subscription-policy");
 const crypto = require("crypto");
 const { sanitizeWords } = require("./word-timing");
 const { sanitizeVisualMetrics } = require("./visual-metrics");
@@ -321,6 +322,7 @@ function createInterviewRouter({
     let session;
 
     try {
+      enforceMode(auth.user.access_tier, validation.data.mode);
       const knowledge = await prepareKnowledge(
         auth.user.id,
         validation.data
@@ -369,6 +371,7 @@ function createInterviewRouter({
         ),
       });
     } catch (error) {
+      if (error.code === "upgrade_required") return res.status(402).json({ error: error.message, code: error.code, requiredTier: error.requiredTier });
       logger.error(
         "POST /interviews failed:",
         error
@@ -406,7 +409,7 @@ function createInterviewRouter({
 
       // Optional word timing from speech-to-text. Invalid timing is dropped, not
       // rejected, so a voice processing problem never blocks the answer itself.
-      const words = sanitizeWords(req.body?.words);
+      let words = sanitizeWords(req.body?.words);
 
       try {
         const session =
@@ -429,6 +432,7 @@ function createInterviewRouter({
           });
         }
 
+        if (session.mode === "text") words = null;
         const visualMetrics = session.mode === "avatar"
           ? sanitizeVisualMetrics(req.body?.visualMetrics)
           : null;
@@ -700,6 +704,7 @@ router.post("/interviews/:id/resume", async (req, res) => {
           return res.status(409).json({ error: "Interview session is not active" });
         }
 
+        if (session.mode === "text") return res.status(403).json({ error: "Audio recording requires a voice or video interview" });
         const messages = await repository.getInterviewMessages(session.id);
         const latestMessage = messages[messages.length - 1];
 
@@ -911,7 +916,7 @@ router.post("/interviews/:id/resume", async (req, res) => {
         return res.status(200).json({
           session: toSessionResponse(
             session,
-            messages
+            ["ACTIVE", "PAUSED"].includes(session.status) ? messages : filterMessages(messages, auth.user.access_tier)
           ),
         });
       } catch (error) {

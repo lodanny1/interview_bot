@@ -7,6 +7,7 @@ export const INTERVIEW_SESSION_PATH = "/interview/session";
 
 export interface InterviewSetupFormState {
   formError?: string;
+  requiredTier?: "STANDARD" | "PRO";
   fieldErrors?: InterviewFieldErrors;
   // True when the user's session expired; the form shows a "Sign in again" link.
   signInAgain?: boolean;

@@ -2,6 +2,7 @@
 
 import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
 
+import { canUse, useSubscriptionAccess } from "@/components/settings/SubscriptionAccess";
 import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,6 +12,7 @@ import {
   FileText,
   MessageSquareText,
   Mic,
+  Lock,
   Paperclip,
   SlidersHorizontal,
   Video,
@@ -195,6 +197,7 @@ function FormBanner({ state }: { state: InterviewSetupFormState }) {
 /* --------------------------------- Form ---------------------------------- */
 
 export default function InterviewSetupForm() {
+  const { tier, upgrade } = useSubscriptionAccess();
   const router = useRouter();
   const [resumes, setResumes] = useState<
     { id: string; fileName: string }[]
@@ -209,6 +212,9 @@ export default function InterviewSetupForm() {
       jobTitle: string;
       company: string | null;
       description: string;
+      industry: string;
+      roleLevel: string;
+      experienceLevel: string;
       // The real interview's date, "YYYY-MM-DD" (Issue #34).
       interviewDate: string | null;
       interviewType?: string;
@@ -229,8 +235,13 @@ export default function InterviewSetupForm() {
   const [roleLevel, setRoleLevel] = useState("");
   const [experience, setExperience] = useState("");
   const [focus, setFocus] = useState("");
-  const [mode, setMode] = useState<InterviewMode>("voice");
+  const [mode, setMode] = useState<InterviewMode>(canUse(tier, "STANDARD") ? "voice" : "text");
   const [jobDescription, setJobDescription] = useState("");
+  useEffect(() => {
+    if (state.requiredTier) upgrade({ tier: state.requiredTier, feature: state.requiredTier === "PRO" ? "Video interviews" : "More interviews or voice practice" });
+    // Only open on a new server response.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
 
   useEffect(() => {
     let cancelled = false;
@@ -309,6 +320,9 @@ export default function InterviewSetupForm() {
                 job_title: string;
                 company: string | null;
                 description: string;
+                industry?: string | null;
+                role_level?: string | null;
+                experience_level?: string | null;
                 interview_date?: unknown;
                 interview_type?: string;
               }) => ({
@@ -316,6 +330,9 @@ export default function InterviewSetupForm() {
                 jobTitle: job.job_title,
                 company: job.company,
                 description: job.description,
+                industry: INDUSTRIES.some((item) => item.value === job.industry) ? job.industry! : "",
+                roleLevel: ROLE_LEVELS.some((item) => item.value === job.role_level) ? job.role_level! : "",
+                experienceLevel: EXPERIENCE_LEVELS.some((item) => item.value === job.experience_level) ? job.experience_level! : "",
                 interviewType: job.interview_type,
                 interviewDate: isInterviewDate(job.interview_date)
                   ? job.interview_date
@@ -466,6 +483,9 @@ export default function InterviewSetupForm() {
                   setJobDescription("");
 
                   const job = targetJobs.find((item) => item.id === id);
+                  setIndustry(job?.industry ?? "");
+                  setRoleLevel(job?.roleLevel ?? "");
+                  setExperience(job?.experienceLevel ?? "");
                   if (job) {
                     setGoal("specific");
                     setTitle(`${job.jobTitle}${job.company ? ` — ${job.company}` : ""}`.slice(0, 100));
@@ -594,29 +614,33 @@ export default function InterviewSetupForm() {
           <div role="radiogroup" aria-label="Simulation mode" className="grid grid-cols-3 gap-4">
             {MODES.map((m) => {
               const selected = mode === m.value;
+              const required = m.value === "avatar" ? "PRO" : m.value === "voice" ? "STANDARD" : "BASIC";
+              const locked = !canUse(tier, required);
               return (
                 <button
                   key={m.value}
                   type="button"
                   role="radio"
-                  aria-checked={selected}
-                  onClick={() => setMode(m.value)}
+                  aria-checked={selected && !locked}
+                  aria-label={locked ? `${m.label}, requires ${required === "PRO" ? "Pro" : "Standard"}` : m.label}
+                  onClick={() => { if (locked && required !== "BASIC") upgrade({ tier: required, feature: m.label }); else setMode(m.value); }}
                   className={cn(
-                    "rounded-lg border-2 p-4 text-left transition-colors",
-                    selected
+                    "rounded-lg border-2 p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-cta",
+                    locked ? "border-gray-200 bg-gray-50 hover:border-gray-400 hover:bg-gray-100" : selected
                       ? "border-cta bg-tinted"
                       : "border-line bg-card hover:border-line-strong"
                   )}
                 >
                   <div className="flex items-start justify-between">
                     <m.icon
-                      className={cn("h-6 w-6", selected ? "text-cta" : "text-secondary")}
+                      className={cn("h-6 w-6", locked ? "text-gray-400" : selected ? "text-cta" : "text-secondary")}
                       aria-hidden
                     />
-                    <RadioDot selected={selected} />
+                    {locked ? <span className="rounded-full border border-gray-200 bg-white p-1.5 text-gray-500"><Lock className="size-3.5" aria-hidden="true" /></span> : <RadioDot selected={selected} />} 
                   </div>
-                  <p className="mt-3 text-base font-medium text-primary">{m.label}</p>
-                  <p className="mt-1 text-sm text-secondary">{m.description}</p>
+                  <p className={cn("mt-3 text-base font-medium", locked ? "text-gray-600" : "text-primary")}>{m.label}</p>
+                  <p className={cn("mt-1 text-sm", locked ? "text-gray-500" : "text-secondary")}>{m.description}</p>
+                  {locked && <span className="mt-3 inline-flex rounded-full border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-600">{required === "PRO" ? "Pro" : "Standard"} plan</span>}
                 </button>
               );
             })}

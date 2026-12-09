@@ -9,6 +9,7 @@ const COLUMNS = `
   job_title,
   company,
   description,
+  industry, role_level, experience_level,
   to_char(interview_date, 'YYYY-MM-DD') AS interview_date,
   created_at,
   updated_at
@@ -73,6 +74,7 @@ async function createTargetJob({
   company = null,
   description,
   interviewDate = null,
+  industry = null, roleLevel = null, experienceLevel = null,
 }) {
   if (!userId) throw new Error("userId is required");
 
@@ -86,12 +88,12 @@ async function createTargetJob({
           job_title,
           company,
           description,
-          interview_date
+          interview_date, industry, role_level, experience_level
         )
-        VALUES ($1, $2, $3, $4, $5::date)
+        VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8)
         RETURNING ${COLUMNS}
       `,
-      [userId, jobTitle, company, description, interviewDate]
+      [userId, jobTitle, company, description, interviewDate, industry, roleLevel, experienceLevel]
     );
 
     return result.rows[0];
@@ -109,6 +111,7 @@ async function updateTargetJobById({
   company = null,
   description,
   interviewDate,
+  industry, roleLevel, experienceLevel,
 }) {
   if (!userId || !targetJobId) throw new Error("userId and targetJobId are required");
   const pool = await createPool();
@@ -117,6 +120,9 @@ async function updateTargetJobById({
       `UPDATE target_jobs
        SET job_title = $3, company = $4, description = $5,
            interview_date = CASE WHEN $6::boolean THEN $7::date ELSE interview_date END,
+           industry = CASE WHEN $8::boolean THEN $9::text ELSE industry END,
+           role_level = CASE WHEN $10::boolean THEN $11::text ELSE role_level END,
+           experience_level = CASE WHEN $12::boolean THEN $13::text ELSE experience_level END,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $1 AND user_id = $2
        RETURNING ${COLUMNS}`,
@@ -128,6 +134,9 @@ async function updateTargetJobById({
         description,
         interviewDate !== undefined,
         interviewDate ?? null,
+        industry !== undefined, industry ?? null,
+        roleLevel !== undefined, roleLevel ?? null,
+        experienceLevel !== undefined, experienceLevel ?? null,
       ]
     );
     return result.rows[0] || null;

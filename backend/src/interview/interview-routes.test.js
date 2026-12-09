@@ -26,6 +26,7 @@ function activeAuth() {
     ok: true,
     user: {
       id: "user-123",
+      access_tier: "PREMIUM",
     },
   });
 }

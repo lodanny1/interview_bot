@@ -52,7 +52,8 @@ async function getOrCreateUser({
           display_name,
           cognito_sub
         )
-        VALUES ($1, $2, $3, $4)
+        SELECT $1, $2, $3, $4
+        WHERE NOT EXISTS (SELECT 1 FROM deleted_account_subjects WHERE subject_hash = $5)
         RETURNING
           id,
           email,
@@ -63,9 +64,10 @@ async function getOrCreateUser({
           cognito_sub,
           created_at
       `,
-      [userId, email, displayName, cognitoSub]
+      [userId, email, displayName, cognitoSub, crypto.createHash("sha256").update(cognitoSub).digest("hex")]
     );
 
+    if (!newUser.rows[0]) throw new Error("Account has been deleted");
     return newUser.rows[0];
   } finally {
     await pool.end();

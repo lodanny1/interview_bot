@@ -6,12 +6,13 @@ import { SettingsCard } from "../SettingsCard";
 interface Props {
   /** Called only after the user confirms. */
   onDeleteConfirmed: () => void;
+  deleting?: boolean;
+  error?: string | null;
 }
 
-export function DangerSection({ onDeleteConfirmed }: Props) {
+export function DangerSection({ onDeleteConfirmed, deleting = false, error }: Props) {
   function handleClick() {
-    // Placeholder confirmation. Swap for your dialog component when you have one.
-    if (window.confirm("Delete your account? This cannot be undone."))
+    if (!deleting && window.confirm("Delete your account? This cannot be undone."))
       onDeleteConfirmed();
   }
 
@@ -26,11 +27,12 @@ export function DangerSection({ onDeleteConfirmed }: Props) {
         filled
         description="Permanently remove your profile, interview history, and calendar connections. This action cannot be undone."
         control={
-          <Button variant="danger" size="sm" onClick={handleClick}>
-            Delete Account
+          <Button variant="danger" size="sm" onClick={handleClick} disabled={deleting}>
+            {deleting ? "Deleting…" : "Delete Account"}
           </Button>
         }
       />
+      {error && <p role="alert" className="text-sm text-error">{error}</p>}
     </SettingsCard>
   );
 }

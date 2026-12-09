@@ -1,6 +1,7 @@
 // Footer.tsx — bottom bar with copyright and links.
 
 import Image from "next/image";
+import Link from "next/link";
 import logo from "./images/logo.png";
 
 export default function Footer() {
@@ -12,6 +13,7 @@ export default function Footer() {
         <span>© {new Date().getFullYear()} Phyyvve Inc. All rights reserved.</span>
       </div>
       <nav className="footer-links">
+        <Link href="/pricing">Pricing</Link>
         <a href="#">Privacy Policy</a>
         <a href="#">Terms of Service</a>
         <a href="#">Contact Support</a>

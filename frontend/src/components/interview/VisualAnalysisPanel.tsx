@@ -14,6 +14,7 @@ export type CameraController =
 interface Props {
   onController: (controller: CameraController | null) => void;
   disabled?: boolean;
+  compact?: boolean;
   controls?: ReactNode;
   onStatusChange?: (status: CameraStatus) => void;
 }
@@ -21,6 +22,7 @@ interface Props {
 export default function VisualAnalysisPanel({
   onController,
   disabled = false,
+  compact = false,
   controls,
   onStatusChange,
 }: Props) {
@@ -69,8 +71,8 @@ export default function VisualAnalysisPanel({
     status === "loading";
 
   return (
-    <section className="relative flex min-h-[320px] flex-1 flex-col overflow-hidden rounded-xl border-2 border-cta bg-slate-950 text-white">
-      <div className="relative flex min-h-[220px] flex-1 items-center justify-center overflow-hidden">
+    <section className={`relative flex ${compact ? "min-h-[220px]" : "min-h-[320px] flex-1"} flex-col overflow-hidden rounded-xl border-2 border-cta bg-slate-950 text-white`}>
+      <div className={`relative flex ${compact ? "min-h-[140px]" : "min-h-[220px]"} flex-1 items-center justify-center overflow-hidden`}>
         <video ref={videoRef} muted playsInline autoPlay
           className="absolute inset-0 h-full w-full object-contain"
           style={{ transform: "scaleX(-1)" }} />

@@ -5,15 +5,15 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { TargetJobsManager } from "@/components/target-job/TargetJobsManager";
+import { pacificDateKey } from "@/lib/target-job/interview-schedule";
 import { formatInterviewDate } from "@/lib/readiness/readiness-state";
 import { TARGET_JOB_VALIDATION_MESSAGES } from "@/lib/target-job/target-job-validation";
 
 // A date within the allowed range, as the date input gives it ("YYYY-MM-DD").
 function inDays(days: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const date = new Date(`${pacificDateKey(new Date())}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 }
 
 afterEach(cleanup);

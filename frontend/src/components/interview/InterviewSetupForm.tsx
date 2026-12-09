@@ -369,7 +369,7 @@ export default function InterviewSetupForm() {
       <input
         type="hidden"
         name="targetJobId"
-        value={selectedTargetJobId}
+        value={goal === "specific" ? selectedTargetJobId : ""}
       />
       <input
         type="hidden"
@@ -464,6 +464,7 @@ export default function InterviewSetupForm() {
         {/* Interview Details */}
         <SectionCard icon={FileText} title="Interview Details">
           <div className="space-y-5">
+          {goal === "specific" && (
           <div>
             <FieldLabel htmlFor="targetJobId">
               Target Interview
@@ -491,8 +492,6 @@ export default function InterviewSetupForm() {
                     setTitle(`${job.jobTitle}${job.company ? ` — ${job.company}` : ""}`.slice(0, 100));
                     setFocus(FOCUS_AREAS.some((item) => item.value === job.interviewType)
                       ? job.interviewType! : "mixed");
-                  } else {
-                    setGoal("general");
                   }
                 }}
                 className={cn(
@@ -549,6 +548,7 @@ export default function InterviewSetupForm() {
               message={errors.jobDescription}
             />
           </div>
+          )}
             <div>
               <FieldLabel htmlFor="title">Interview Name*</FieldLabel>
               <input

@@ -1,3 +1,4 @@
+import { interviewDialogue } from "./coding-workspace";
 import {
   browserSpeechEngine,
   type SpeechEngine,
@@ -34,7 +35,7 @@ export function createPollySpeechEngine(
     handlers: SpeakHandlers = {}
   ): () => void {
     if (!isSupported()) {
-      return browserSpeechEngine.speak(text, handlers);
+      return browserSpeechEngine.speak(interviewDialogue(text), handlers);
     }
 
     const content = text.trim();
@@ -92,7 +93,7 @@ export function createPollySpeechEngine(
 
       if (browserSpeechEngine.isSupported()) {
         cancelFallback = browserSpeechEngine.speak(
-          content,
+          interviewDialogue(content),
           {
             onStart: () => {
               if (!stopped) handlers.onStart?.();

@@ -161,7 +161,11 @@ test("follow-up questions reuse the stored prompt input and the conversation", a
 
   await generateFollowUpQuestionWithKnowledge({ promptInput: stored, conversation });
 
-  assert.equal(prompts[1], prompts[0]);
+  assert.ok(prompts[1].startsWith(`${prompts[0]}\n\n`), "follow-up retains the complete opening context");
+  const actionRules = prompts[1].slice(prompts[0].length);
+  assert.match(actionRules, /Return ONLY JSON:/);
+  assert.match(actionRules, /END_INTERVIEW/);
+  assert.match(actionRules, /Do not introduce a new coding exercise/);
   assert.deepEqual(calls[1].messages.slice(0, 2), conversation);
 });
 

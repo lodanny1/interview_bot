@@ -15,6 +15,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { interviewDialogue } from "@/lib/interview/coding-workspace";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import type { InterviewerSpeechStatus } from "@/lib/interview/interviewer-speech-controller";
@@ -105,7 +106,7 @@ export function InterviewerSpeechPanel({
       </div>
 
       <p className="mt-3 whitespace-pre-wrap text-base leading-relaxed text-primary">
-        {question ? question.content : INTERVIEWER_SPEECH_COPY.noQuestion}
+        {question ? interviewDialogue(question.content) : INTERVIEWER_SPEECH_COPY.noQuestion}
       </p>
 
       {/* Always rendered so screen readers announce status changes. */}

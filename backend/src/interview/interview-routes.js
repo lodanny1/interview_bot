@@ -1,3 +1,4 @@
+const { codingEligible, codingState, CODING_PREFIX, SUBMISSION_PREFIX, enforceInterviewAction, explicitExit, candidateGreetingName, introductionMessage } = require("./interview-actions");
 const {
   synthesizeInterviewerSpeech,
 } = require("./interview-polly-service");
@@ -345,8 +346,15 @@ function createInterviewRouter({
           targetJobId: knowledge?.targetJobId ?? null,
         });
 
-      const aiResponse =
-        validation.data.resumeId
+      const openingPrompt = { ...promptInput, title: validation.data.title };
+      const personalizedIntro = Boolean(candidateGreetingName(auth.user.display_name)) || codingEligible(openingPrompt);
+      // Validate the selected resume as before; later turns still load its context.
+      if (personalizedIntro && validation.data.resumeId && resumeContextService) {
+        await resumeContextService.getResumeContext({ userId: auth.user.id, resumeId: validation.data.resumeId, extractIfNeeded: true });
+      }
+      const aiResponse = personalizedIntro
+        ? { text: introductionMessage(auth.user.display_name, openingPrompt) }
+        : validation.data.resumeId
           ? await aiService.generateResumePersonalizedQuestion({
               userId: auth.user.id,
               resumeId: validation.data.resumeId,
@@ -433,7 +441,9 @@ function createInterviewRouter({
         }
 
         if (session.mode === "text") words = null;
-        const visualMetrics = session.mode === "avatar"
+        const previousMessages = session.mode === "avatar" ? await repository.getInterviewMessages(session.id) : [];
+        const codingOpen = codingState(previousMessages.map(message => ({ role: message.role === "interviewer" ? "assistant" : "user", content: message.content }))).active;
+        const visualMetrics = session.mode === "avatar" && !codingOpen && !content.startsWith(SUBMISSION_PREFIX)
           ? sanitizeVisualMetrics(req.body?.visualMetrics)
           : null;
 
@@ -534,9 +544,17 @@ function createInterviewRouter({
           );
         }
 
-        const aiResponse =
-          await aiService.generateFollowUpQuestion({
-            ...promptInputFor(session),
+        const prompt = {
+          ...promptInputFor(session),
+          ...(session.title && { title: session.title }),
+          ...(session.industry && { industry: session.industry }),
+          ...(session.role_level && { roleLevel: session.role_level }),
+          ...(session.experience_level && { experienceLevel: session.experience_level }),
+        };
+        const generatedResponse = explicitExit(content)
+          ? { intent: "END_INTERVIEW", text: "Of course. Thanks for taking the time to practice today. Good luck, and take care!" }
+          : await aiService.generateFollowUpQuestion({
+            ...prompt,
             resumeContext,
             conversation,
             ...(visualMetrics && {
@@ -544,12 +562,24 @@ function createInterviewRouter({
             }),
           });
 
+        const aiResponse = enforceInterviewAction(generatedResponse, conversation, prompt);
+        const prior = conversation.slice(0, -1);
+        const codingAllowed = codingEligible(prompt) && !codingState(prior).used;
+        const text = aiResponse.text.startsWith(CODING_PREFIX) && !codingAllowed
+          ? "Let's discuss a technical challenge relevant to your role. How would you approach it?"
+          : aiResponse.text;
         const interviewerMessage =
           await repository.addInterviewMessage({
             sessionId: session.id,
             role: "interviewer",
-            content: aiResponse.text,
+            content: text,
           });
+
+        if (aiResponse.intent === "END_INTERVIEW") {
+          const completed = await repository.completeInterviewSession({ userId: auth.user.id, sessionId: session.id, reason: "USER_ENDED" });
+          if (!completed) return res.status(409).json({ error: "Interview session is not active" });
+          return res.status(201).json({ messages: [toMessageResponse(candidateMessage), toMessageResponse(interviewerMessage)], completed: true, completionReason: "USER_ENDED" });
+        }
 
         return res.status(201).json({
           messages: [
@@ -828,6 +858,7 @@ router.post("/interviews/:id/resume", async (req, res) => {
               await aiService.generateClosingStatement({
                 ...closingInputFor(session),
                 conversation,
+                reason,
               });
 
             closingMessage =
@@ -995,7 +1026,7 @@ router.post("/interviews/:id/resume", async (req, res) => {
         }
 
         const audio = await synthesizeInterviewerSpeech(
-          latest.content
+          latest.content.startsWith(CODING_PREFIX) ? latest.content.slice(CODING_PREFIX.length) : latest.content
         );
 
         res.set({

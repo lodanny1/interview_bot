@@ -1228,11 +1228,11 @@ test("POST /interviews does not load the target job for general practice", async
   }
 });
 
-test("POST /interviews passes the interview notes to the resume-personalized opening question", async () => {
+test("POST /interviews stores interview notes and introduces the coding agenda before resume questions", async () => {
   const { server, baseUrl, calls } = await startKnowledgeServer();
 
   try {
-    const { status } = await postJson(baseUrl, "/interviews", {
+    const { status, body } = await postJson(baseUrl, "/interviews", {
       goal: "specific",
       title: "Amazon practice with resume",
       focusArea: "technical",
@@ -1243,12 +1243,11 @@ test("POST /interviews passes the interview notes to the resume-personalized ope
 
     assert.equal(status, 201);
     assert.equal(calls.ai.opening, undefined);
-    assert.deepEqual(calls.ai.resumeOpening, {
-      userId: "user-123",
-      resumeId: "resume-123",
-      ...calls.created.promptInput,
-    });
-    assert.equal(calls.ai.resumeOpening.company, "Amazon");
+    assert.equal(calls.ai.resumeOpening, undefined);
+    assert.equal(calls.created.promptInput.company, "Amazon");
+    assert.match(calls.created.promptInput.knowledgeContext, /<knowledge_base/);
+    assert.equal(calls.created.resumeId, "resume-123");
+    assert.match(body.session.messages[0].content, /coding exercise.*introduce yourself/);
   } finally {
     server.close();
   }
@@ -1275,7 +1274,7 @@ test("follow-up questions reuse the prompt input stored with the session", async
 
     const { conversation, resumeContext, ...input } = calls.ai.followUp;
 
-    assert.deepEqual(input, STORED_PROMPT_INPUT);
+    assert.deepEqual(input, { ...STORED_PROMPT_INPUT, roleLevel: session.role_level });
     assert.equal(resumeContext, null);
     assert.equal(conversation.length, 2);
   } finally {
@@ -1322,7 +1321,7 @@ test("closings use the stored role, company and type without the notes", async (
     assert.equal(status, 200);
 
     const { conversation, ...input } = ended.calls.ai.closing;
-    assert.deepEqual(input, expected);
+    assert.deepEqual(input, { ...expected, reason: "USER_ENDED" });
   } finally {
     ended.server.close();
   }
@@ -1346,7 +1345,7 @@ test("sessions started before prompt_input existed keep the basic prompt input",
     assert.equal(status, 201);
 
     const { conversation, resumeContext, ...input } = calls.ai.followUp;
-    assert.deepEqual(input, { role: "entry", company: null, interviewType: "technical" });
+    assert.deepEqual(input, { role: "entry", company: null, interviewType: "technical", roleLevel: "entry" });
   } finally {
     server.close();
   }
@@ -1456,4 +1455,56 @@ test("POST /interviews doesn't attach when no target job was picked", async () =
   } finally {
     server.close();
   }
+});
+
+test("conversational exit completes the interview with the single returned closing", async () => {
+  const messages = [{ id: 'opening', role: 'interviewer', content: 'Tell me about a project.' }];
+  const completions = [];
+  const repository = {
+    getInterviewSession: async () => ({ id: 'session-exit', status: 'ACTIVE', mode: 'text', prompt_input: { role: 'Software Engineer', interviewType: 'technical' } }),
+    addInterviewMessage: async (message) => { const row = { ...message, id: `m${messages.length}`, created_at: new Date().toISOString() }; messages.push(row); return row; },
+    getInterviewMessages: async () => messages,
+    getInterviewTimeState: async () => ({ expired: false }),
+    completeInterviewSession: async (input) => { completions.push(input); return { status: 'COMPLETED' }; },
+  };
+  const router = createInterviewRouter({ requireActiveUser: activeAuth(), repository, aiService: {
+    generateFollowUpQuestion: async () => ({ text: 'Thanks for practicing. Good luck!', intent: 'END_INTERVIEW' }),
+    generateClosingStatement: async () => { throw new Error('Do not generate another closing'); },
+  }, logger: { error: () => {} } });
+  const { server, baseUrl } = await startTestServer(router);
+  try {
+    const result = await postJson(baseUrl, '/interviews/session-exit/messages', { content: 'Something urgent came up. Could we call it a day?' });
+    assert.equal(result.status, 201);
+    assert.equal(result.body.completed, true);
+    assert.equal(result.body.completionReason, 'USER_ENDED');
+    assert.equal(result.body.messages.length, 2);
+    assert.equal(completions.length, 1);
+    assert.equal(completions[0].reason, 'USER_ENDED');
+  } finally { server.close(); }
+});
+
+test("plain-text conversational exit completes even if AI omits structured intent", async () => {
+  const messages = [{ id: 'opening', role: 'interviewer', content: 'Tell me about a project.' }];
+  const completions = [];
+  const repository = {
+    getInterviewSession: async () => ({ id: 'session-exit', status: 'ACTIVE', mode: 'text', prompt_input: { role: 'Software Engineer', interviewType: 'technical' } }),
+    addInterviewMessage: async (message) => { const row = { ...message, id: `m${messages.length}`, created_at: new Date().toISOString() }; messages.push(row); return row; },
+    getInterviewMessages: async () => messages,
+    getInterviewTimeState: async () => ({ expired: false }),
+    completeInterviewSession: async (input) => { completions.push(input); return { status: 'COMPLETED' }; },
+  };
+  const router = createInterviewRouter({ requireActiveUser: activeAuth(), repository, aiService: {
+    generateFollowUpQuestion: async () => { throw new Error("Explicit exit must bypass follow-up generation"); },
+    generateClosingStatement: async () => { throw new Error('Do not generate another closing'); },
+  }, logger: { error: () => {} } });
+  const { server, baseUrl } = await startTestServer(router);
+  try {
+    const result = await postJson(baseUrl, '/interviews/session-exit/messages', { content: "Sorry, yeah, I kind of have to go right now." });
+    assert.equal(result.status, 201);
+    assert.equal(result.body.completed, true);
+    assert.equal(result.body.completionReason, 'USER_ENDED');
+    assert.equal(result.body.messages.length, 2);
+    assert.equal(completions.length, 1);
+    assert.equal(completions[0].reason, 'USER_ENDED');
+  } finally { server.close(); }
 });

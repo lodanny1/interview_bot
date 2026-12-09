@@ -5,11 +5,11 @@ import { CalendarDays, ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-rea
 import { InterviewInsightsPanel } from "@/components/insights/InterviewInsightsPanel";
 import {
   countdownLabel,
-  daysUntil,
   formatInterviewDate,
   isInterviewDate,
 } from "@/lib/readiness/readiness-state";
 import { INDUSTRIES, ROLE_LEVELS, EXPERIENCE_LEVELS } from "@/lib/interview/interview-options";
+import { daysUntilPacific, sortTargetJobs } from "@/lib/target-job/interview-schedule";
 import { interviewDateError } from "@/lib/target-job/target-job-validation";
 
 interface TargetJob {
@@ -33,7 +33,7 @@ const inputClass = "w-full rounded-lg border border-input-default bg-card px-4 p
 // The real interview date and how far away it is (Issue #34).
 function InterviewDateBadge({ value }: { value: string | null | undefined }) {
   if (!isInterviewDate(value)) return null;
-  const days = daysUntil(value);
+  const days = daysUntilPacific(value);
 
   return (
     <p className="mt-1 flex items-center gap-1.5 text-sm text-secondary">
@@ -180,7 +180,7 @@ export function TargetJobsManager() {
       <button disabled={saving} type="submit" className="rounded-md bg-cta px-5 py-3 font-semibold text-inverse disabled:opacity-50">{saving ? "Saving…" : "Save Target Job"}</button>
     </form>}
     {loading ? <p className="text-secondary">Loading…</p> : jobs.length === 0 ? <p className="text-secondary">No target jobs saved yet.</p> :
-      <div className="space-y-3">{jobs.map((job) => {
+      <div className="space-y-3">{sortTargetJobs(jobs).map((job) => {
         const view = expanded?.id === job.id ? expanded.view : null;
         return <section key={job.id} className="rounded-xl border border-line-subtle bg-card p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">

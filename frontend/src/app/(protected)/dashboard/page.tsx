@@ -17,6 +17,7 @@ import {
 import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { daysUntilPacific as daysUntil, formatPacificDate as formatDate, formatPacificTime as formatTime, isPacificToday as isToday } from "@/lib/target-job/interview-schedule";
 
 /* ------------------------------------------------------------------ */
 /* Types (match the Express routes)                                    */
@@ -208,19 +209,6 @@ function extractReadinessScore(
   return null;
 }
 
-// interview_date may be a date-only string; parse it as local midnight.
-function parseInterviewDate(value: string): Date {
-  return new Date(value.length === 10 ? `${value}T00:00:00` : value);
-}
-
-function daysUntil(value: string): number {
-  const target = parseInterviewDate(value);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  target.setHours(0, 0, 0, 0);
-  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
-}
-
 // The soonest upcoming interview date, else the first item the API returned.
 function pickReadiness(items: ReadinessItem[]): ReadinessItem | null {
   if (items.length === 0) return null;
@@ -237,31 +225,6 @@ function pickReadiness(items: ReadinessItem[]): ReadinessItem | null {
 /* ------------------------------------------------------------------ */
 /* Formatting helpers                                                  */
 /* ------------------------------------------------------------------ */
-
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-function isToday(iso: string): boolean {
-  const d = new Date(iso);
-  const now = new Date();
-  return (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  );
-}
 
 /* ------------------------------------------------------------------ */
 /* Page                                                                */

@@ -23,7 +23,9 @@ import {
 } from "lucide-react";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
+import CodingWorkspace from "@/components/interview/CodingWorkspace";
+import { getOpenCodingQuestion, interviewDialogue } from "@/lib/interview/coding-workspace";
 
 import { cn } from "@/lib/utils";
 
@@ -58,6 +60,7 @@ export default function InterviewSessionPage() {
 
 function InterviewSessionContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const sessionId = searchParams.get("id");
 
   const [session, setSession] = useState<ActiveInterviewSession | null>(null);
@@ -65,6 +68,17 @@ function InterviewSessionContent() {
   const [mode, setMode] = useState<InterviewMode>("text");
 
   const [messages, setMessages] = useState<InterviewMessage[]>([]);
+  const [conversationalExit, setConversationalExit] = useState(false);
+  const requestInFlight = useRef(false);
+  const openCodingQuestion = getOpenCodingQuestion(messages);
+  const openFeedback = useCallback(() => {
+    if (sessionId) router.push(`/interviews/${encodeURIComponent(sessionId)}`);
+  }, [router, sessionId]);
+  useEffect(() => {
+    if (!conversationalExit || mode !== "text") return;
+    const timer = window.setTimeout(openFeedback, 2200);
+    return () => window.clearTimeout(timer);
+  }, [conversationalExit, mode, openFeedback]);
 
   const currentQuestionId =
     [...messages].reverse().find((message) => message.role === "interviewer")
@@ -183,30 +197,6 @@ function InterviewSessionContent() {
   }, [session]);
 
   useEffect(() => {
-    if (!sessionId) return;
-
-    const pauseOnPageHide = () => {
-      if (sessionStatusRef.current !== "ACTIVE") return;
-
-      const payload = JSON.stringify({
-        sessionId,
-        action: "pause",
-      });
-
-      navigator.sendBeacon(
-        "/api/interview/session/pause",
-        new Blob([payload], { type: "application/json" }),
-      );
-    };
-
-    window.addEventListener("pagehide", pauseOnPageHide);
-
-    return () => {
-      window.removeEventListener("pagehide", pauseOnPageHide);
-    };
-  }, [sessionId]);
-
-  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
       behavior: "smooth",
     });
@@ -217,13 +207,15 @@ function InterviewSessionContent() {
   const sendAnswer = async (
     words?: TranscriptWord[],
     visualMetrics?: VisualMetrics,
+    overrideContent?: string,
   ): Promise<boolean> => {
-    const content = input.trim();
+    const content = (overrideContent ?? input).trim();
 
-    if (!content || !sessionId || sending) {
+    if (!content || !sessionId || sending || ending || requestInFlight.current || sessionStatusRef.current !== "ACTIVE") {
       return false;
     }
 
+    requestInFlight.current = true;
     setSending(true);
     setError(null);
 
@@ -237,7 +229,7 @@ function InterviewSessionContent() {
           sessionId,
           content,
           ...(words && words.length > 0 && { words }),
-          ...(visualMetrics && { visualMetrics }),
+          ...(visualMetrics && !openCodingQuestion && { visualMetrics }),
         }),
       });
 
@@ -267,15 +259,16 @@ function InterviewSessionContent() {
                 completionReason:
                   body?.completionReason === "TIME_LIMIT"
                     ? "TIME_LIMIT"
-                    : current.completionReason,
+                    : body?.completionReason === "USER_ENDED" ? "USER_ENDED" : current.completionReason,
               }
             : current,
         );
 
         setTimeRemaining(0);
+        if (body?.completionReason === "USER_ENDED") setConversationalExit(true);
       }
 
-      setInput("");
+      if (overrideContent === undefined) setInput("");
       return true;
     } catch (sendError) {
       setError(
@@ -285,6 +278,7 @@ function InterviewSessionContent() {
       );
       return false;
     } finally {
+      requestInFlight.current = false;
       setSending(false);
     }
   };
@@ -295,10 +289,11 @@ function InterviewSessionContent() {
 
   const completeInterview = useCallback(
     async (reason: "USER_ENDED" | "TIME_LIMIT") => {
-      if (!sessionId || !session || session.status !== "ACTIVE" || ending) {
+      if (!sessionId || !session || session.status !== "ACTIVE" || ending || sending || requestInFlight.current || sessionStatusRef.current !== "ACTIVE") {
         return;
       }
 
+      requestInFlight.current = true;
       setEnding(true);
       setError(null);
 
@@ -364,15 +359,17 @@ function InterviewSessionContent() {
             : "Unable to end interview.",
         );
       } finally {
+        requestInFlight.current = false;
         setEnding(false);
       }
     },
-    [sessionId, session, ending],
+    [sessionId, session, ending, sending],
   );
 
   const updatePauseState = async (action: "pause" | "resume") => {
-    if (!sessionId || !session || pausePending) return;
+    if (!sessionId || !session || pausePending || sending || ending || requestInFlight.current) return;
 
+    requestInFlight.current = true;
     setPausePending(true);
     setError(null);
 
@@ -428,26 +425,10 @@ function InterviewSessionContent() {
           : "We couldn't resume the interview. Please try again.",
       );
     } finally {
+      requestInFlight.current = false;
       setPausePending(false);
     }
   };
-
-  useEffect(() => {
-    const pauseWhenHidden = () => {
-      if (
-        document.visibilityState === "hidden" &&
-        sessionStatusRef.current === "ACTIVE"
-      ) {
-        void updatePauseState("pause");
-      }
-    };
-
-    document.addEventListener("visibilitychange", pauseWhenHidden);
-
-    return () => {
-      document.removeEventListener("visibilitychange", pauseWhenHidden);
-    };
-  }, [updatePauseState]);
 
   useEffect(() => {
     if (!session || session.status !== "ACTIVE") {
@@ -474,7 +455,7 @@ function InterviewSessionContent() {
     return () => {
       window.clearInterval(timer);
     };
-  }, [session, completeInterview]);
+  }, [session, completeInterview, pausePending]);
 
   const interviewPaused = session?.status === "PAUSED";
   const interviewEnded =
@@ -560,7 +541,7 @@ function InterviewSessionContent() {
                 onClick={() =>
                   void updatePauseState(interviewPaused ? "resume" : "pause")
                 }
-                disabled={ending || pausePending}
+                disabled={ending || pausePending || sending}
                 className="inline-flex h-10 items-center rounded-full border border-line bg-card px-5 text-sm font-semibold text-secondary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {pausePending
@@ -576,7 +557,7 @@ function InterviewSessionContent() {
                 <button
                   type="button"
                   onClick={() => void completeInterview("USER_ENDED")}
-                  disabled={ending || pausePending}
+                  disabled={ending || pausePending || sending}
                   className="inline-flex h-10 items-center gap-2 rounded-full bg-red-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <PhoneOff className="size-4" />
@@ -610,6 +591,7 @@ function InterviewSessionContent() {
             paused={interviewPaused}
             timeRemaining={timeRemaining}
             messagesEndRef={messagesEndRef}
+            codingWorkspace={openCodingQuestion && !interviewEnded ? <CodingWorkspace key={openCodingQuestion.id} question={openCodingQuestion} disabled={interviewPaused || sending || ending} onSubmit={(content) => sendAnswer(undefined, undefined, content)} /> : null}
           />
         )}
 
@@ -625,6 +607,10 @@ function InterviewSessionContent() {
             messages={messages}
             sessionId={sessionId ?? ""}
             questionMessageId={currentQuestionId}
+            codingQuestion={!interviewEnded ? openCodingQuestion : null}
+            onSubmitCode={(content) => sendAnswer(undefined, undefined, content)}
+            conversationalExit={conversationalExit}
+            onFeedback={openFeedback}
             visualEnabled={mode === "avatar"}
             videoControls={
               !interviewEnded && (
@@ -637,7 +623,7 @@ function InterviewSessionContent() {
                     title={
                       interviewPaused ? "Resume Interview" : "Pause Interview"
                     }
-                    disabled={ending || pausePending}
+                    disabled={ending || pausePending || sending}
                     onClick={() =>
                       void updatePauseState(
                         interviewPaused ? "resume" : "pause",
@@ -655,7 +641,7 @@ function InterviewSessionContent() {
                     <button
                       type="button"
                       onClick={() => void completeInterview("USER_ENDED")}
-                      disabled={ending || pausePending}
+                      disabled={ending || pausePending || sending}
                       className="inline-flex h-11 items-center gap-2 rounded-full bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
                     >
                       <PhoneOff className="size-4" />
@@ -696,6 +682,7 @@ function TextMode({
   ended,
   timeRemaining,
   messagesEndRef,
+  codingWorkspace,
 }: {
   messages: InterviewMessage[];
   input: string;
@@ -707,6 +694,7 @@ function TextMode({
   paused: boolean;
   timeRemaining: number;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
+  codingWorkspace?: React.ReactNode;
 }) {
   return (
     <div className="flex h-full flex-col">
@@ -757,7 +745,7 @@ function TextMode({
                       : "rounded-2xl rounded-tl-md border border-line-subtle bg-card text-primary shadow-sm",
                   )}
                 >
-                  {message.content}
+                  {message.role === "interviewer" ? interviewDialogue(message.content) : message.content}
                 </div>
               </div>
             </div>
@@ -767,6 +755,7 @@ function TextMode({
         <div ref={messagesEndRef} />
       </div>
 
+      {codingWorkspace && <div className="mx-4 mb-2 flex max-h-[55%] min-h-[220px] overflow-auto md:mx-10">{codingWorkspace}</div>}
       <div className="px-4 pb-6 pt-2 md:px-10">
         <div className="flex items-center gap-2 rounded-2xl border border-line bg-card px-4 py-2.5 transition-colors focus-within:border-input-focus">
           <input
@@ -819,6 +808,10 @@ function TextMode({
 function VoiceMode({
   visualEnabled,
   videoControls,
+  codingQuestion,
+  onSubmitCode,
+  conversationalExit,
+  onFeedback,
   input,
   sessionId,
   questionMessageId,
@@ -847,6 +840,10 @@ function VoiceMode({
   questionMessageId: string;
   visualEnabled?: boolean;
   videoControls?: React.ReactNode;
+  codingQuestion: InterviewMessage | null;
+  onSubmitCode: (content: string) => Promise<boolean>;
+  conversationalExit: boolean;
+  onFeedback: () => void;
 }) {
   const cameraRef = useRef<CameraController | null>(null);
   const visualMetricsRef = useRef<VisualMetrics | null>(null);
@@ -1007,14 +1004,14 @@ function VoiceMode({
       setAutoSendFailed(false);
       visualMetricsRef.current = null;
 
-      if (visualEnabled) {
+      if (visualEnabled && !codingQuestion) {
         cameraRef.current?.startAnswer();
       }
 
       startRecorder(stream);
     },
     onMicrophoneClose: (keep) => {
-      if (visualEnabled && cameraRef.current) {
+      if (visualEnabled && !codingQuestion && cameraRef.current) {
         const metrics = cameraRef.current.finishAnswer();
 
         visualMetricsRef.current = keep && metrics.samples > 0 ? metrics : null;
@@ -1048,6 +1045,14 @@ function VoiceMode({
     audioBusy: preflight || answer.active || recording || uploading,
     processing: sending,
   });
+
+  // The speech controller speaks the newly persisted closing message. Let
+  // playback settle before opening the report, even if audio fails.
+  useEffect(() => {
+    if (!conversationalExit || !ended || !["idle", "unsupported", "blocked", "error"].includes(speech.status)) return;
+    const timer = window.setTimeout(onFeedback, 2200);
+    return () => window.clearTimeout(timer);
+  }, [conversationalExit, ended, speech.status, onFeedback]);
 
   const showAnswerBox =
     !answer.active &&
@@ -1251,11 +1256,12 @@ function VoiceMode({
 
   return (
     <div className="h-full overflow-y-auto p-3 md:p-4">
-      <div className="grid min-h-full gap-4 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
-        <div className="flex min-h-[420px] min-w-0 flex-col">
+      <div className={cn("grid min-h-full gap-4 xl:h-full xl:min-h-0", codingQuestion ? "xl:grid-cols-[minmax(200px,0.7fr)_minmax(0,2fr)_minmax(250px,0.9fr)]" : "xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]")}>
+        <div className={cn("flex min-w-0 flex-col", codingQuestion ? "self-start" : "min-h-[420px]")}>
           {visualEnabled ? (
             <VisualAnalysisPanel
               key={sessionId}
+              compact={Boolean(codingQuestion)}
               onController={onCameraController}
               disabled={paused || ended || disabled}
               onStatusChange={setCameraStatus}
@@ -1375,6 +1381,7 @@ function VoiceMode({
                 : micHint}
           </p>
         </div>
+        {codingQuestion && <CodingWorkspace key={codingQuestion.id} question={codingQuestion} disabled={disabled || sending || preflight || answer.active || recording || uploading || speech.speaking || input.trim().length > 0} onSubmit={onSubmitCode} />}
         <aside className="flex min-h-[400px] min-w-0 flex-col overflow-hidden rounded-xl border border-line-subtle bg-card xl:min-h-0">
           <h2 className="shrink-0 border-b-2 border-cta px-4 py-3 text-center text-sm font-semibold text-primary">
             Transcript
@@ -1405,7 +1412,7 @@ function VoiceMode({
                           : "border border-line-subtle bg-app text-primary",
                       )}
                     >
-                      {message.content}
+                      {message.role === "interviewer" ? interviewDialogue(message.content) : message.content}
                     </p>
                   </div>
                 );

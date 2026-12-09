@@ -361,7 +361,7 @@ function coverageFor(companyStatus) {
 const NO_VERIFIED = /You have no verified information about Acme\. Do not state or imply facts about Acme's/;
 const SUPPORTED_ONLY = /Statements about Acme's hiring process, interviews or values must be supported by the company notes/;
 
-test("buildSystemPrompt is unchanged when no knowledge inputs are given", () => {
+test("buildSystemPrompt includes opening rules when no knowledge inputs are given", () => {
   const { buildSystemPrompt } = require("./interview-ai-service");
 
   assert.equal(
@@ -379,6 +379,7 @@ test("buildSystemPrompt is unchanged when no knowledge inputs are given", () => 
       "Ask one interview question at a time.",
       "Do not answer the question for the candidate.",
       "Keep questions concise and realistic.",
+      "Opening questions must be conversational, not coding exercises. For later turns, follow the supplied interview action rules.",
       "Use the candidate's resume context when it is relevant, but do not invent facts that are not present.",
       "Resume context:\nAWS internship experience",
     ].join("\n")
@@ -525,7 +526,8 @@ test("both question generators send the knowledge to the AI service", async () =
   });
 
   assert.equal(prompts.length, 2);
-  assert.equal(prompts[0], prompts[1]);
+  assert.ok(prompts[1].startsWith(prompts[0]));
+  assert.match(prompts[1], /END_INTERVIEW/);
   assert.match(prompts[0], /two behavioral interviews/);
   assert.match(prompts[0], SUPPORTED_ONLY);
 });

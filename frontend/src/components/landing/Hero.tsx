@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Play, CircleCheck } from "lucide-react";
+import { ArrowRight, CircleCheck } from "lucide-react";
 import robot from "./images/robot-hero.png";
 import dashboardPreview from "./images/dashboard-preview.png";
 
@@ -29,10 +29,6 @@ export default function Hero() {
             <Link href="/signup" className="btn btn-primary btn-lg">
               Start Free <ArrowRight size={18} />
             </Link>
-            <a href="#how-it-works" className="btn btn-outline btn-lg">
-              <span className="play-dot"><Play size={12} fill="currentColor" /></span>
-              Watch Demo
-            </a>
           </div>
 
           <ul className="hero-checks">

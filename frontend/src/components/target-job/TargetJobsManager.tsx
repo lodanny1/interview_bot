@@ -9,6 +9,7 @@ import {
   formatInterviewDate,
   isInterviewDate,
 } from "@/lib/readiness/readiness-state";
+import { INDUSTRIES, ROLE_LEVELS, EXPERIENCE_LEVELS } from "@/lib/interview/interview-options";
 import { interviewDateError } from "@/lib/target-job/target-job-validation";
 
 interface TargetJob {
@@ -16,14 +17,17 @@ interface TargetJob {
   job_title: string;
   company: string | null;
   description: string;
+  industry?: string | null;
+  role_level?: string | null;
+  experience_level?: string | null;
   // "YYYY-MM-DD" or null (Issue #34).
   interview_date?: string | null;
   updated_at: string;
 }
 
 // interviewDate is "" when no date is set; the backend stores that as null.
-type JobFields = { jobTitle: string; company: string; description: string; interviewDate: string };
-const blank: JobFields = { jobTitle: "", company: "", description: "", interviewDate: "" };
+type JobFields = { jobTitle: string; company: string; description: string; interviewDate: string; industry: string; roleLevel: string; experienceLevel: string };
+const blank: JobFields = { jobTitle: "", company: "", description: "", interviewDate: "", industry: "", roleLevel: "", experienceLevel: "" };
 const inputClass = "w-full rounded-lg border border-input-default bg-card px-4 py-3";
 
 // The real interview date and how far away it is (Issue #34).
@@ -131,6 +135,9 @@ export function TargetJobsManager() {
       jobTitle: job.job_title,
       company: job.company ?? "",
       description: job.description,
+      industry: job.industry ?? "",
+      roleLevel: job.role_level ?? "",
+      experienceLevel: job.experience_level ?? "",
       interviewDate: isInterviewDate(job.interview_date) ? job.interview_date : "",
     });
     setError("");
@@ -142,6 +149,17 @@ export function TargetJobsManager() {
         <input id={`${prefix}-title`} className={inputClass} required maxLength={120} value={value.jobTitle} onChange={(e) => setValue({ ...value, jobTitle: e.target.value })} /></div>
       <div><label htmlFor={`${prefix}-company`} className="mb-2 block text-sm font-medium">Company</label>
         <input id={`${prefix}-company`} className={inputClass} maxLength={120} value={value.company} onChange={(e) => setValue({ ...value, company: e.target.value })} /></div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {([{ key: "industry", label: "Industry", options: INDUSTRIES }, { key: "roleLevel", label: "Role Level", options: ROLE_LEVELS }, { key: "experienceLevel", label: "Experience Level", options: EXPERIENCE_LEVELS }] as const).map(({ key, label, options }) => (
+          <div key={key}>
+            <label htmlFor={`${prefix}-${key}`} className="mb-2 block text-sm font-medium">{label} <span className="font-normal text-secondary">(optional)</span></label>
+            <select id={`${prefix}-${key}`} className={inputClass} value={value[key]} onChange={(e) => setValue({ ...value, [key]: e.target.value })}>
+              <option value="">Select {label}</option>
+              {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </div>
+        ))}
+      </div>
       <div><label htmlFor={`${prefix}-interview-date`} className="mb-2 block text-sm font-medium">Interview date <span className="font-normal text-secondary">(optional)</span></label>
         <input id={`${prefix}-interview-date`} type="date" className={inputClass} value={value.interviewDate} onChange={(e) => setValue({ ...value, interviewDate: e.target.value })} aria-describedby={`${prefix}-interview-date-hint`} />
         <p id={`${prefix}-interview-date-hint`} className="mt-1 text-xs text-secondary">Add the date of the real interview to track how ready you are for it on the Progress page.</p></div>

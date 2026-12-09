@@ -1,6 +1,8 @@
 "use client";
 
+import { canUse, useSubscriptionAccess } from "@/components/settings/SubscriptionAccess";
 import { useState } from "react";
+import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type {
@@ -192,6 +194,8 @@ export default function ProgressDashboard({
 }: {
   groups: TargetProgress[];
 }) {
+  const { tier, upgrade } = useSubscriptionAccess();
+  const pro = canUse(tier, "PRO");
   const params = useSearchParams();
   const [metricKey, setMetricKey] =
     useState<(typeof metrics)[number]["key"]>("score");
@@ -199,7 +203,7 @@ export default function ProgressDashboard({
     groups.find((g) => groupKey(g) === params.get("target")) ??
     groups.find((g) => g.target.id !== null && g.sessions.length > 0) ??
     groups[0];
-  const metric = metrics.find((m) => m.key === metricKey) ?? metrics[0];
+  const metric = (pro ? metrics.find((m) => m.key === metricKey) : null) ?? metrics[0];
   const sessions = [...(group?.sessions ?? [])].sort(
     (a, b) => Date.parse(a.completedAt) - Date.parse(b.completedAt),
   );
@@ -286,19 +290,21 @@ export default function ProgressDashboard({
                 <label className={styles.picker}>
                   <span>Metric</span>
                   <select
-                    value={metricKey}
-                    onChange={(e) =>
-                      setMetricKey(e.target.value as typeof metricKey)
-                    }
+                    value={metric.key}
+                    onChange={(e) => {
+                      if (!pro && e.target.value !== "score") upgrade({ tier: "PRO", feature: "Advanced progress analytics" });
+                      else setMetricKey(e.target.value as typeof metricKey);
+                    }}
                   >
                     {metrics.map((m) => (
                       <option key={m.key} value={m.key}>
-                        {m.label}
+                        {m.label}{!pro && m.key !== "score" ? " · Pro" : ""}
                       </option>
                     ))}
                   </select>
                 </label>
                 <Trend sessions={sessions} metric={metric} />
+                {!pro && <button type="button" onClick={() => upgrade({ tier: "PRO", feature: "Advanced progress analytics" })} className="mt-4 flex w-full items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 text-left text-gray-600 transition-colors hover:bg-gray-100"><Lock className="size-4 shrink-0" aria-hidden="true" /><span className="flex-1 text-sm font-medium">Advanced progress analytics</span><span className="rounded-full border border-gray-200 bg-white px-2 py-1 text-xs">Pro</span></button>}
               </section>
               <section className={styles.card}>
                 <h2>Recommended focus</h2>

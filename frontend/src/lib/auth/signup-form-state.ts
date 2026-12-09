@@ -45,6 +45,5 @@ export const SIGNUP_NOTICES = {
   codeResent: "We sent you a new code.",
 } as const;
 
-// New accounts go to Complete User Setup (#05) before the dashboard.
-// app/setup/page.tsx; matches SETUP_PATH in lib/setup/setup-form-state.ts.
-export const POST_SIGNUP_REDIRECT = "/setup";
+// Profile setup is optional; new accounts can practice immediately.
+export const POST_SIGNUP_REDIRECT = "/dashboard";

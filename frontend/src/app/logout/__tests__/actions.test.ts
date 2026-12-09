@@ -21,7 +21,7 @@ describe("logoutAction", () => {
     vi.mocked(redirect).mockClear();
   });
 
-  it("deletes the session, then redirects to the login page", async () => {
+  it("deletes the session, then redirects to the landing page", async () => {
     vi.mocked(deleteSession).mockResolvedValue();
 
     await expect(logoutAction()).rejects.toThrow(
@@ -30,7 +30,7 @@ describe("logoutAction", () => {
 
     expect(deleteSession).toHaveBeenCalledTimes(1);
     expect(redirect).toHaveBeenCalledWith(POST_LOGOUT_REDIRECT);
-    expect(POST_LOGOUT_REDIRECT).toBe("/login");
+    expect(POST_LOGOUT_REDIRECT).toBe("/");
     expect(vi.mocked(deleteSession).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(redirect).mock.invocationCallOrder[0]
     );

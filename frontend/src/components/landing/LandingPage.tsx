@@ -9,6 +9,7 @@ import Features from "./Features";
 import HowItWorks from "./HowItWorks";
 import CallToAction from "./CallToAction";
 import Footer from "./Footer";
+import PricingFAQ from "./PricingFAQ";
 import "./landing.css";
 
 // Fonts from the Figma design. Next.js downloads these automatically.
@@ -22,6 +23,7 @@ export default function LandingPage() {
         <Hero />
         <Features />
         <HowItWorks />
+        <PricingFAQ />
         <CallToAction />
       </main>
       <Footer />

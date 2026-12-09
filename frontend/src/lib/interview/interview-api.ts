@@ -20,7 +20,9 @@ export type StartInterviewResult =
   | { ok: true; session: ActiveInterviewSession }
   | {
       ok: false;
-      reason: "unauthenticated" | "invalid" | "unavailable";
+      reason: "unauthenticated" | "invalid" | "unavailable" | "upgrade";
+      requiredTier?: "STANDARD" | "PRO";
+      upgradeMessage?: string;
       fieldErrors?: InterviewFieldErrors;
     };
 
@@ -175,6 +177,10 @@ export async function startInterviewSession(
       return { ok: true, session };
     }
 
+    if (response.status === 402) {
+      const data = await response.json().catch(() => ({}));
+      return { ok: false, reason: "upgrade", requiredTier: data.requiredTier === "PRO" ? "PRO" : "STANDARD", upgradeMessage: typeof data.error === "string" ? data.error : "Upgrade your plan to continue." };
+    }
     if (response.status === 401 || response.status === 403) {
       return { ok: false, reason: "unauthenticated" };
     }

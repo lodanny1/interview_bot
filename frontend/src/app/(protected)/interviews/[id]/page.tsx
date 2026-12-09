@@ -1,5 +1,6 @@
 "use client";
 
+import { canUse, useSubscriptionAccess } from "@/components/settings/SubscriptionAccess";
 import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
 
 import { useEffect, useState } from "react";
@@ -7,7 +8,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 
-import { ArrowLeft, MessageSquare, Mic, User } from "lucide-react";
+import { ArrowLeft, Lock, MessageSquare, Mic, User } from "lucide-react";
 
 import { FeedbackReportPanel } from "@/components/feedback/FeedbackReportPanel";
 import { PresentationAnalysisPanel } from "@/components/feedback/PresentationAnalysisPanel";
@@ -45,6 +46,9 @@ const RESULT_TABS = [
 type ResultTab = (typeof RESULT_TABS)[number];
 
 export default function InterviewHistoryDetailPage() {
+  const { tier, upgrade } = useSubscriptionAccess();
+  const standard = canUse(tier, "STANDARD");
+  const pro = canUse(tier, "PRO");
   const params = useParams();
   const [tab, setTab] = useState<ResultTab>("Overview");
   const [overallScore, setOverallScore] = useState<number | null>(null);
@@ -260,15 +264,16 @@ export default function InterviewHistoryDetailPage() {
             key={item}
             type="button"
             aria-pressed={tab === item}
-            onClick={() => setTab(item)}
+            onClick={() => { if (!standard && (item === "Answers" || item === "Presentation")) upgrade({ tier: "STANDARD", feature: item === "Answers" ? "Per-question feedback" : "Presentation analysis" }); else setTab(item); }}
             className={cn(
-              "min-w-fit flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600",
-              tab === item
+              "min-w-fit flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600",
+              !standard && (item === "Answers" || item === "Presentation") ? "bg-gray-50 text-gray-500 hover:bg-gray-100" : tab === item
                 ? "bg-blue-50 text-blue-700"
                 : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
             )}
           >
-            {item}
+            {!standard && (item === "Answers" || item === "Presentation") && <Lock className="size-3.5 shrink-0" aria-hidden="true" />}
+            {item}{!standard && (item === "Answers" || item === "Presentation") && <span className="text-xs font-normal">Standard</span>}
           </button>
         ))}
       </nav>
@@ -283,7 +288,10 @@ export default function InterviewHistoryDetailPage() {
               const link = target.closest<HTMLAnchorElement>(
                 'a[href^="#question-feedback-"]',
               );
-              if (link) setTab("Answers");
+              if (link) {
+                if (standard) setTab("Answers");
+                else { event.preventDefault(); upgrade({ tier: "STANDARD", feature: "Per-question feedback" }); }
+              }
             }}
           >
             <FeedbackReportPanel
@@ -342,7 +350,7 @@ export default function InterviewHistoryDetailPage() {
         </div>
       </div>
 
-      <div hidden={tab !== "Answers"}>
+      <div hidden={tab !== "Answers" || !standard}>
         {questionFeedback.length > 0 ? (
           <QuestionFeedbackList questions={questionFeedback} />
         ) : (
@@ -354,7 +362,8 @@ export default function InterviewHistoryDetailPage() {
         )}
       </div>
 
-      <div hidden={tab !== "Presentation"}>
+      <div hidden={tab !== "Presentation" || !standard}>
+        {standard && <>
         <div
           className={cn(
             "grid items-start gap-6",
@@ -368,11 +377,13 @@ export default function InterviewHistoryDetailPage() {
           <PresentationAnalysisPanel
             sessionId={session.id}
             sessionStatus={session.status}
-            mode={session.mode}
+            mode={!pro && session.mode === "avatar" ? "voice" : session.mode}
             onFillerMetrics={setFillerMetrics}
             onGaze={setGaze}
           />
         </div>
+        {!pro && session.mode === "avatar" && <button type="button" className="mt-4 flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-600 hover:bg-gray-100" onClick={() => upgrade({ tier: "PRO", feature: "Eye contact and body language analysis" })}><Lock className="size-4" aria-hidden="true" /> Unlock video analysis · Pro</button>}
+        </>}
       </div>
 
       <div hidden={tab !== "Transcript"}>

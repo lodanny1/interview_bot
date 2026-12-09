@@ -61,7 +61,7 @@ test("updateTargetJobById keeps the saved date when no date is sent", async () =
   await load().updateTargetJobById({ ...JOB, targetJobId: "job-1" });
 
   assert.match(queries[0].sql, /CASE WHEN \$6::boolean THEN \$7::date ELSE interview_date END/);
-  assert.deepEqual(queries[0].params.slice(5), [false, null]);
+  assert.deepEqual(queries[0].params.slice(5, 7), [false, null]);
 });
 
 test("updateTargetJobById sets or clears the date when it is sent", async () => {
@@ -71,6 +71,15 @@ test("updateTargetJobById sets or clears the date when it is sent", async () => 
   await repository.updateTargetJobById({ ...JOB, targetJobId: "job-1", interviewDate: "2027-01-04" });
   await repository.updateTargetJobById({ ...JOB, targetJobId: "job-1", interviewDate: null });
 
-  assert.deepEqual(queries[0].params.slice(5), [true, "2027-01-04"]);
-  assert.deepEqual(queries[1].params.slice(5), [true, null]);
+  assert.deepEqual(queries[0].params.slice(5, 7), [true, "2027-01-04"]);
+  assert.deepEqual(queries[1].params.slice(5, 7), [true, null]);
+});
+
+test("target metadata is saved and omitted fields are preserved", async () => {
+  const queries = stubPool();
+  const repo = load();
+  await repo.createTargetJob({ ...JOB, industry: "tech", roleLevel: "entry", experienceLevel: "0-1" });
+  await repo.updateTargetJobById({ ...JOB, targetJobId: "job-1", industry: "finance", roleLevel: null });
+  assert.deepEqual(queries[0].params.slice(5), ["tech", "entry", "0-1"]);
+  assert.deepEqual(queries[1].params.slice(7), [true, "finance", true, null, false, null]);
 });

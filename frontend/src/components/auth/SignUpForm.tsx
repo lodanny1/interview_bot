@@ -1,7 +1,7 @@
 "use client";
 
 // Create Account form (Issue #01). Two steps:
-//   1. "details" - name, email, password, target role, terms
+//   1. "details" - name, email, password, terms
 //   2. "confirm" - the 6-digit code Cognito emails to verify the address
 // The logic follows LoginForm; the look follows the SignUp Figma frame.
 // Styles live in src/app/signup/signup.css.
@@ -18,7 +18,6 @@ import Link from "next/link";
 import { GoogleIcon } from "./GoogleIcon";
 import {
   ArrowRight,
-  Briefcase,
   CircleCheck,
   Eye,
   EyeOff,
@@ -48,7 +47,6 @@ export function SignUpForm({ action }: SignUpFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [targetRole, setTargetRole] = useState("");
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [code, setCode] = useState("");
   const nameInput = useRef<HTMLInputElement>(null);
@@ -91,7 +89,7 @@ export function SignUpForm({ action }: SignUpFormProps) {
     event.preventDefault();
     if (pending) return;
 
-    const validation = validateSignUp({ name, email, password, targetRole, agreeTerms });
+    const validation = validateSignUp({ name, email, password, agreeTerms });
     if (!validation.ok) {
       setClientErrors(validation.fieldErrors);
       return;
@@ -103,7 +101,6 @@ export function SignUpForm({ action }: SignUpFormProps) {
       name,
       email,
       password,
-      targetRole,
       agreeTerms: agreeTerms ? "on" : "",
     });
   }
@@ -119,7 +116,7 @@ export function SignUpForm({ action }: SignUpFormProps) {
     }
 
     setClientCodeError(undefined);
-    submit({ intent: "confirm", email: codeEmail, password, targetRole, code: validation.code });
+    submit({ intent: "confirm", email: codeEmail, password, code: validation.code });
   }
 
   function handleResend() {
@@ -322,20 +319,6 @@ export function SignUpForm({ action }: SignUpFormProps) {
           Still needs: {missingRules.map((rule) => rule.label.toLowerCase()).join(", ")}.
         </p>
       )}
-
-      <Field
-        id="targetRole"
-        label="Target role / field"
-        optional
-        icon={<Briefcase size={16} />}
-        input={{
-          type: "text",
-          autoComplete: "organization-title",
-          placeholder: "e.g. Software Engineer, Product Manager",
-          value: targetRole,
-          onChange: setTargetRole,
-        }}
-      />
 
       <div className="su-terms">
         <label className="su-check">

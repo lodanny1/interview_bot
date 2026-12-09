@@ -1,3 +1,4 @@
+const { allows, enforceMode, upgradeError } = require("../users/subscription-policy");
 const { createPool } = require("../db/postgres");
 
 const SESSION_COLUMNS = `
@@ -44,6 +45,7 @@ async function createInterviewSession({
   promptInput = null,
   knowledgeSummary = null,
   targetJobId = null,
+  enforceSubscription = false,
 }) {
   if (!userId) {
     throw new Error("userId is required");
@@ -67,8 +69,23 @@ async function createInterviewSession({
 
   const pool = await createPool();
 
+  let client;
   try {
-    const result = await pool.query(
+    if (enforceSubscription) {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      // Serialize starts per user, including concurrent requests and tier changes.
+      const account = await client.query("SELECT access_tier FROM users WHERE id = $1 FOR UPDATE", [userId]);
+      if (!account.rows[0]) throw new Error("User not found");
+      const tier = account.rows[0].access_tier;
+      enforceMode(tier, mode);
+      if (!allows(tier, "STANDARD")) {
+        const usage = await client.query(`SELECT count(*)::int AS count FROM interview_sessions
+          WHERE user_id = $1 AND started_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`, [userId]);
+        if (usage.rows[0].count >= 5) throw upgradeError("STANDARD", "More than five mock interviews per UTC calendar month");
+      }
+    }
+    const result = await (client || pool).query(
       `
         INSERT INTO interview_sessions (
           user_id,
@@ -109,8 +126,13 @@ async function createInterviewSession({
       ]
     );
 
+    if (client) await client.query("COMMIT");
     return result.rows[0];
+  } catch (error) {
+    if (client) await client.query("ROLLBACK").catch(() => {});
+    throw error;
   } finally {
+    if (client) client.release();
     await pool.end();
   }
 }

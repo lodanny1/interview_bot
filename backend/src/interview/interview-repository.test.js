@@ -303,3 +303,25 @@ test("repository validates required ids and message content", async () => {
     /sessionId is required/
   );
 });
+
+
+test("Basic monthly quota locks account and rejects sixth start before insert", async () => {
+  const commands = [];
+  const client = {
+    query: async (sql) => {
+      commands.push(sql);
+      if (sql.includes("FOR UPDATE")) return { rows: [{ access_tier: "BASIC" }] };
+      if (sql.includes("count(*)")) return { rows: [{ count: 5 }] };
+      return { rows: [] };
+    },
+    release() { commands.push("release"); },
+  };
+  postgres.createPool = async () => ({ connect: async () => client, end: async () => {} });
+  delete require.cache[require.resolve("./interview-repository")];
+  const { createInterviewSession } = require("./interview-repository");
+  await assert.rejects(createInterviewSession({ userId: "user-123", goal: "general", title: "Practice", focusArea: "technical", mode: "text", enforceSubscription: true }), { code: "upgrade_required", requiredTier: "STANDARD" });
+  assert.equal(commands[0], "BEGIN");
+  assert.match(commands[1], /FOR UPDATE/);
+  assert.match(commands[2], /count\(\*\)/);
+  assert.deepEqual(commands.slice(3), ["ROLLBACK", "release"]);
+});

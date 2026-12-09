@@ -28,7 +28,7 @@ async function withServer(router, run) {
 }
 
 function activeAuth() {
-  return async () => ({ ok: true, user: { id: "user-123" } });
+  return async () => ({ ok: true, user: { id: "user-123", access_tier: "PREMIUM" } });
 }
 
 function report(overallScore) {

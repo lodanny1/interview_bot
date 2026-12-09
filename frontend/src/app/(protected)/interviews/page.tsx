@@ -22,7 +22,14 @@ import type { InterviewHistoryItem } from "@/lib/interview/interview-api";
 
 import type { InterviewMode } from "@/types/interview";
 
-type SortKey = "mode" | "title" | "industry" | "role" | "duration" | "date";
+type SortKey =
+  | "mode"
+  | "title"
+  | "industry"
+  | "role"
+  | "duration"
+  | "date"
+  | "status";
 type SortDirection = "asc" | "desc";
 
 type SortConfig = {
@@ -138,6 +145,9 @@ export default function InterviewsPage() {
         case "date":
           comparison =
             new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime();
+          break;
+        case "status":
+          comparison = a.status.localeCompare(b.status);
           break;
       }
 
@@ -265,8 +275,7 @@ const MODE_LABELS: Record<InterviewMode, string> = {
 };
 
 const LIST_COLUMNS =
-  "grid grid-cols-[6.5rem_6rem_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_5rem_7rem] items-center gap-4";
-
+  "grid grid-cols-[6.5rem_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_5.5rem_6.5rem_7rem] items-center gap-4";
 function ListView({
   sessions,
   onSort,
@@ -279,7 +288,8 @@ function ListView({
   return (
     <div className="overflow-hidden rounded-xl border border-line-subtle bg-card">
       <div className="overflow-x-auto">
-        <div className="min-w-[800px]">
+        <div className="min-w-[960px]">
+          {" "}
           <div
             className={cn(
               LIST_COLUMNS,
@@ -322,9 +332,15 @@ function ListView({
               onSort={onSort}
               sortConfig={sortConfig}
             />
-            <span>Status</span>
+            <div className="flex justify-end">
+              <SortButton
+                label="Status"
+                sortKey="status"
+                onSort={onSort}
+                sortConfig={sortConfig}
+              />
+            </div>
           </div>
-
           {sessions.map((session) => (
             <Link
               key={session.id}

@@ -20,6 +20,7 @@ import {
   parseFeedbackResponse,
   unavailableMessage,
   type FeedbackReport,
+  type FeedbackStatus,
   type FillerMetrics,
   type InterviewFeedback,
   type QuestionFeedback,
@@ -34,8 +35,13 @@ interface FeedbackReportPanelProps {
   pollIntervalMs?: number;
   // Called with the per-question feedback once a report is ready (Issue #31),
   // and with [] whenever there isn't one.
+  onOverallScore?: (score: number | null) => void;
   onQuestionFeedback?: (questions: QuestionFeedback[]) => void;
   onFillerMetrics?: (metrics: FillerMetrics | null) => void;
+  // Called with the report's status once it's known ("error" if it couldn't
+  // be loaded) and with null while it's loading or generating. Interview
+  // readiness (Issue #34) reloads when this changes.
+  onFeedbackStatus?: (status: FeedbackStatus | "error" | null) => void;
 }
 
 type PanelState =
@@ -73,14 +79,25 @@ export function FeedbackReportPanel({
   sessionId,
   sessionStatus,
   pollIntervalMs = 3000,
+  onOverallScore,
   onQuestionFeedback,
   onFillerMetrics,
+  onFeedbackStatus,
 }: FeedbackReportPanelProps) {
   const [state, setState] = useState<PanelState>({ phase: "loading" });
   const [request, setRequest] = useState<Request>({ attempt: 0, generate: false });
 
   // A paused interview isn't finished either (pause and resume, #87).
   const isActive = sessionStatus === "ACTIVE" || sessionStatus === "PAUSED";
+
+  const overallScore =
+    state.phase === "loaded" && state.feedback.status === "ready"
+      ? state.feedback.report?.overallScore ?? null
+      : null;
+
+  useEffect(() => {
+    onOverallScore?.(overallScore);
+  }, [overallScore, onOverallScore]);
 
   const readyQuestions =
     state.phase === "loaded" && state.feedback.status === "ready" && state.feedback.report
@@ -100,6 +117,13 @@ export function FeedbackReportPanel({
   useEffect(() => {
     onQuestionFeedback?.(readyQuestions ?? []);
   }, [readyQuestions, onQuestionFeedback]);
+
+  const reportedStatus =
+    state.phase === "loaded" ? state.feedback.status : state.phase === "error" ? "error" : null;
+
+  useEffect(() => {
+    onFeedbackStatus?.(reportedStatus);
+  }, [reportedStatus, onFeedbackStatus]);
 
   useEffect(() => {
     if (isActive) return;
@@ -354,6 +378,8 @@ function Report({ report, generatedAt }: { report: FeedbackReport; generatedAt: 
           </ul>
         </div>
       )}
+
+
 
       <p className="border-t border-gray-100 pt-3 text-xs text-gray-400">
         Based on {report.questionsAnswered} answered{" "}

@@ -63,7 +63,7 @@ function aiReport(overrides = {}) {
 }
 
 test("report version includes per-question feedback", () => {
-  assert.equal(REPORT_VERSION, 3);
+  assert.equal(REPORT_VERSION, 4);
 });
 
 test("prompt asks for one feedback entry per question", () => {
@@ -232,7 +232,7 @@ test("service asks for more tokens on longer interviews, with a cap", async () =
   const result = await service.generateFeedbackReport({ session: {}, messages: transcript });
   assert.equal(result.status, "ready");
   assert.equal(result.report.questions.length, 2);
-  assert.equal(calls[0].maxTokens, 1500 + 250 * 2);
+  assert.equal(calls[0].maxTokens, 4096);
 
   const longInterview = [];
   for (let i = 0; i < 20; i += 1) {
@@ -241,5 +241,25 @@ test("service asks for more tokens on longer interviews, with a cap", async () =
   }
 
   await service.generateFeedbackReport({ session: {}, messages: longInterview });
-  assert.equal(calls[1].maxTokens, 4000);
+  assert.equal(calls[1].maxTokens, 6500);
+  assert.ok(calls[1].maxTokens > calls[0].maxTokens);
+
+  const veryLongInterview = [];
+
+  for (let i = 0; i < 40; i += 1) {
+    veryLongInterview.push(
+      message("interviewer", `Question ${i}?`)
+    );
+
+    veryLongInterview.push(
+      message("candidate", longAnswer)
+    );
+  }
+
+  await service.generateFeedbackReport({
+    session: {},
+    messages: veryLongInterview,
+  });
+
+  assert.equal(calls[2].maxTokens, 8192);
 });

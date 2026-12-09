@@ -27,6 +27,9 @@ const SESSION_COLUMNS = `
 
 // promptInput and knowledgeSummary come from interview-knowledge.js (Issue
 // #16); the columns are added by backend/sql/007_add_interview_knowledge.sql.
+// targetJobId attaches the session to a target job's interview (Issue #34,
+// backend/sql/012_add_interview_readiness.sql). The caller must have checked
+// that the target job belongs to userId.
 async function createInterviewSession({
   userId,
   resumeId = null,
@@ -40,6 +43,7 @@ async function createInterviewSession({
   jobDescription = null,
   promptInput = null,
   knowledgeSummary = null,
+  targetJobId = null,
 }) {
   if (!userId) {
     throw new Error("userId is required");
@@ -78,12 +82,13 @@ async function createInterviewSession({
           experience_level,
           job_description,
           prompt_input,
-          knowledge_summary
+          knowledge_summary,
+          target_job_id
         )
         VALUES (
           $1, $2, $3, $4, $5,
           $6, $7, $8, $9, $10,
-          $11, $12
+          $11, $12, $13
         )
         RETURNING ${SESSION_COLUMNS}
       `,
@@ -100,6 +105,7 @@ async function createInterviewSession({
         jobDescription,
         promptInput,
         knowledgeSummary,
+        targetJobId,
       ]
     );
 
@@ -192,6 +198,7 @@ async function addInterviewMessage({
   content,
   // Word-level timing for spoken answers (#23): [{ text, start, end }]. Optional.
   words = null,
+  visualMetrics = null,
 }) {
   if (!sessionId) {
     throw new Error("sessionId is required");
@@ -214,6 +221,40 @@ async function addInterviewMessage({
   try {
     // Spoken answers with word timing (#23). Everything else uses the original
     // insert below, unchanged.
+    if (role === "candidate" && visualMetrics) {
+      const result = await pool.query(
+        `
+          INSERT INTO interview_messages (
+            session_id,
+            role,
+            content,
+            words,
+            visual_metrics
+          )
+          VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)
+          RETURNING
+            id,
+            session_id,
+            role,
+            content,
+            words,
+            visual_metrics,
+            created_at
+        `,
+        [
+          sessionId,
+          role,
+          content.trim(),
+          words && words.length > 0
+            ? JSON.stringify(words)
+            : null,
+          JSON.stringify(visualMetrics),
+        ]
+      );
+
+      return result.rows[0];
+    }
+
     if (words && words.length > 0) {
       const withWords = await pool.query(
         `
@@ -287,6 +328,7 @@ async function getInterviewMessages(sessionId) {
           role,
           content,
           words,
+          visual_metrics,
           created_at
         FROM interview_messages
         WHERE session_id = $1

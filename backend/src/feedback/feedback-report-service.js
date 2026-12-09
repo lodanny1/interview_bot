@@ -31,7 +31,15 @@ const {
 const MAX_FILLER_PROMPT_CHARS = 40000;
 
 // 2 adds per-question feedback (Issue #31).
-const REPORT_VERSION = 3;
+const {
+  buildVisualFeedback,
+} = require("./visual-feedback");
+
+const {
+  generateVisualCoaching,
+} = require("./visual-coaching");
+
+const REPORT_VERSION = 4;
 
 // Below these, a report would be guesswork.
 const MIN_ANSWERED_QUESTIONS = 1;
@@ -500,20 +508,55 @@ function createFeedbackReportService({
 
     let response;
 
+    const request = {
+      systemPrompt: buildSystemPrompt(),
+      messages: [{
+        role: "user",
+        content: [
+          buildUserPrompt({ session, evidence }),
+          canAnalyzeFillers ? fillerPrompt : "",
+        ].filter(Boolean).join("\n\n"),
+      }],
+      maxTokens: Math.min(
+        8192,
+        Math.max(
+          4096,
+          (canAnalyzeFillers ? 3000 : 0) +
+          BASE_MAX_TOKENS +
+          TOKENS_PER_QUESTION * evidence.questionsAnswered
+        )
+      ),
+    };
+
     try {
-      response = await converse({
-        systemPrompt: buildSystemPrompt(),
-        messages: [{
-          role: "user",
-          content: [
-            buildUserPrompt({ session, evidence }),
-            canAnalyzeFillers ? fillerPrompt : "",
-          ].filter(Boolean).join("\\n\\n"),
-        }],
-        maxTokens: (canAnalyzeFillers ? 2000 : 0) + Math.min(
-          BASE_MAX_TOKENS + TOKENS_PER_QUESTION * evidence.questionsAnswered,
-          MAX_RESPONSE_TOKENS
-        ),
+      try {
+        response = await converse(request);
+      } catch (error) {
+        if (error.code !== "EMPTY_AI_RESPONSE") {
+          throw error;
+        }
+
+        logger.warn("[feedback] Retrying empty AI response");
+
+        response = await converse({
+          ...request,
+          maxTokens: 8192,
+        });
+      }
+
+      if (response?.stopReason === "max_tokens") {
+        logger.warn("[feedback] Retrying truncated response");
+
+        response = await converse({
+          ...request,
+          maxTokens: 8192,
+        });
+      }
+
+      console.info("[feedback] Response metadata:", {
+        stopReason: response?.stopReason,
+        usage: response?.usage,
+        textLength: response?.text?.length ?? 0,
       });
     } catch (error) {
       logger.error("[feedback] AI request failed:", error);
@@ -528,7 +571,18 @@ function createFeedbackReportService({
         return { status: "unavailable", reason: result.reason };
       }
 
-      logger.error("[feedback] AI returned a report that failed validation");
+      logger.error(
+        "[feedback] AI returned a report that failed validation",
+        {
+          reason: result.reason,
+          stopReason: response?.stopReason,
+          parsedJson: Boolean(rawReport),
+          fields: rawReport ? Object.keys(rawReport) : [],
+          questionCount: rawReport?.questions?.length ?? 0,
+          categoryCount: rawReport?.categories?.length ?? 0,
+          expectedQuestions: evidence.questionsAnswered,
+        }
+      );
       return { status: "failed", reason: result.reason };
     }
 
@@ -539,11 +593,25 @@ function createFeedbackReportService({
           spokenEvidence
         );
 
+    const visualFeedback = buildVisualFeedback(
+      session?.mode === "avatar" ? messages : []
+    );
+
+    if (visualFeedback.status === "ready") {
+      visualFeedback.coaching = await generateVisualCoaching({
+        visual: visualFeedback,
+        messages,
+        converse,
+        logger,
+      });
+    }
+
     return {
       status: "ready",
       report: {
         ...result.report,
         fillerMetrics,
+        visualFeedback,
       },
     };
   }

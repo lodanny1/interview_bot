@@ -20,6 +20,7 @@ export async function POST(request: Request) {
         sessionId?: unknown;
         content?: unknown;
         words?: unknown;
+        visualMetrics?: unknown;
       }
     | null;
 
@@ -57,7 +58,8 @@ export async function POST(request: Request) {
     idToken,
     sessionId,
     content,
-    words
+    words,
+    body?.visualMetrics
   );
 
   if (result.ok) {

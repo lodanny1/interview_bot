@@ -95,6 +95,8 @@ test("createInterviewSession inserts a session", async () => {
       "Example description",
       null,
       null,
+      // target_job_id (Issue #34): not attached.
+      null,
     ]
   );
 

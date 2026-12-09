@@ -1,100 +1,93 @@
-import { ArrowRight } from "lucide-react";
-import { mockSkills, mockReports } from "@/lib/mock-data";
+import { Suspense } from "react";
+import ProgressDashboard from "@/components/progress/ProgressDashboard";
+import { resumeSessionToken } from "@/lib/resume/resume-session";
+import {
+  parseFeedbackReport,
+  parseFillerMetrics,
+} from "@/lib/feedback/feedback-state";
+import {
+  getCandidateWords,
+  type MessageWithWords,
+} from "@/lib/speech/session-words";
+import { computeSpeechMetrics } from "@/lib/speech/metrics";
+import type {
+  TargetProgress,
+  TargetProgressSession,
+} from "@/lib/progress/target-progress";
 
-export default function ProgressPage() {
-  const weekDays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-  const streakDays = [true, true, true, true, true, true, false]; // filled = practiced
+type RawSession = Omit<
+  TargetProgressSession,
+  "score" | "fillers" | "pace" | "categories" | "strengths" | "improvements"
+> & {
+  report: unknown;
+  fillerMetrics?: unknown;
+  answers: MessageWithWords[];
+};
+type RawGroup = Omit<TargetProgress, "sessions"> & { sessions: RawSession[] };
+
+async function loadProgress(): Promise<TargetProgress[]> {
+  const token = await resumeSessionToken();
+  const base = process.env.BACKEND_URL?.replace(/\/$/, "");
+  if (!token || !base) throw new Error("Progress service unavailable");
+  const response = await fetch(`${base}/me/progress`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Progress service unavailable");
+  const body = (await response.json()) as { progress: RawGroup[] };
+  if (!Array.isArray(body.progress))
+    throw new Error("Invalid progress response");
+  return body.progress.map((group) => ({
+    target: group.target,
+    summary: group.summary,
+    sessions: group.sessions.map((session) => {
+      const report = parseFeedbackReport(session.report);
+      const pace = computeSpeechMetrics(
+        getCandidateWords({ messages: session.answers }),
+      ).pace;
+      const filler = parseFillerMetrics(
+        session.fillerMetrics ?? report?.fillerMetrics,
+      );
+      return {
+        id: session.id,
+        title: session.title,
+        mode: session.mode,
+        status: session.status,
+        completedAt: session.completedAt,
+        feedbackStatus: session.feedbackStatus,
+        score: report?.overallScore ?? null,
+        fillers:
+          filler?.status === "ready" ? filler.data.fillerPercentage : null,
+        pace: pace.status === "ready" ? pace.data.wpm : null,
+        gaze: session.gaze ?? null,
+        categories: report?.categories ?? [],
+        strengths: report?.strengths.map((item) => item.point) ?? [],
+        improvements:
+          report?.improvements.map((item) =>
+            [item.point, item.suggestion].filter(Boolean).join(" — "),
+          ) ?? [],
+      };
+    }),
+  }));
+}
+
+export default async function ProgressPage() {
+  const groups = await loadProgress().catch(() => null);
+
+  if (groups === null) {
+    return (
+      <main className="mx-auto max-w-5xl space-y-4 p-8">
+        <h1 className="text-3xl font-bold">Progress</h1>
+        <p role="alert">
+          Unable to load your interview progress. Refresh to retry.
+        </p>
+      </main>
+    );
+  }
 
   return (
-    <div className="p-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Progress</h1>
-        <p className="text-sm text-gray-500">
-          Earn badges, hit milestones, and track your progress
-        </p>
-      </div>
-
-      <div className="flex gap-8">
-        {/* Left Column */}
-        <div className="flex-1 space-y-8">
-          {/* Weekly Streaks */}
-          <div className="p-6 bg-gray-50 rounded-xl border border-gray-200">
-            <h3 className="font-semibold text-gray-900 mb-4">Weekly Streaks</h3>
-            <div className="flex items-center justify-center gap-4">
-              {weekDays.map((day, i) => (
-                <div key={day} className="flex flex-col items-center gap-2">
-                  <div
-                    className={`w-10 h-10 rounded-full ${
-                      streakDays[i] ? "bg-gray-700" : "bg-gray-300"
-                    }`}
-                  />
-                  <span className="text-xs font-medium text-gray-600">{day}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Badges Grid (placeholder) */}
-          <div className="grid grid-cols-4 gap-4">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <div
-                key={i}
-                className="flex flex-col items-center p-4 bg-gray-50 border border-gray-200 rounded-xl"
-              >
-                <div className="w-12 h-12 bg-gray-200 rounded-lg mb-2 flex items-center justify-center">
-                  <span className="text-gray-400 text-xs">🏆</span>
-                </div>
-                <p className="text-sm font-medium text-gray-700">Title</p>
-                <p className="text-xs text-gray-400">Desc</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Right Column */}
-        <div className="w-80 space-y-8">
-          {/* Overall Skill Performance */}
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">
-              Overall Skill Performance
-            </h3>
-            <div className="space-y-4">
-              {mockSkills.map((skill) => (
-                <div key={skill.name} className="flex items-center gap-3">
-                  <span className="text-sm text-gray-600 w-32 shrink-0">{skill.name}</span>
-                  <div className="flex-1 h-3 bg-gray-200 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gray-700 rounded-full"
-                      style={{ width: `${skill.score}%` }}
-                    />
-                  </div>
-                  <span className="text-sm font-medium text-gray-700 w-10 text-right">
-                    {skill.score}%
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Post-interview Reports */}
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">
-              Post-interview Reports
-            </h3>
-            <div className="space-y-3">
-              {mockReports.map((report) => (
-                <div
-                  key={report.id}
-                  className="flex items-center justify-between p-3 bg-gray-50 border border-gray-200 rounded-lg hover:bg-gray-100 cursor-pointer"
-                >
-                  <span className="font-medium text-gray-900">{report.title}</span>
-                  <ArrowRight className="w-4 h-4 text-gray-400" />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <Suspense>
+      <ProgressDashboard groups={groups} />
+    </Suspense>
   );
 }

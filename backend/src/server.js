@@ -50,6 +50,10 @@ const { createTranscribePresigner } = require("./transcription/transcribe-presig
 const { createFeedbackReportRouter } = require("./feedback/feedback-report-routes");
 const feedbackReportRepository = require("./feedback/feedback-report-repository");
 const { createFeedbackReportService } = require("./feedback/feedback-report-service");
+const { createReadinessRouter } = require("./readiness/readiness-routes");
+const readinessRepository = require("./readiness/readiness-repository");
+const { createScheduledInterviewRouter } = require("./calendar/scheduled-interview-routes");
+const scheduledInterviewRepository = require("./calendar/scheduled-interview-repository");
 
 const app = express();
 app.disable("x-powered-by");
@@ -533,6 +537,24 @@ app.use(
     interviewRepository,
     feedbackRepository: feedbackReportRepository,
     feedbackService: createFeedbackReportService(),
+  })
+);
+
+// Interview Readiness Summary (Issue #34). Routes are in readiness/readiness-routes.js.
+app.use(
+  createReadinessRouter({
+    requireActiveUser,
+    repository: readinessRepository,
+    getTargetJobById,
+    listTargetJobs,
+  })
+);
+
+// Manage Interview Calendar (Issue #43).
+app.use(
+  createScheduledInterviewRouter({
+    requireActiveUser,
+    scheduledInterviewRepository,
   })
 );
 

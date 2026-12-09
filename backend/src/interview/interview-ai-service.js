@@ -1,3 +1,7 @@
+const {
+  buildCurrentVisualContext,
+} = require("../feedback/visual-feedback");
+
 const { converse } = require("../ai/ai-service");
 const {
   getResumeContext,
@@ -176,6 +180,7 @@ async function generateFollowUpQuestion({
   knowledgeContext,
   knowledgeCoverage,
   conversation,
+  currentVisualMetrics,
 }) {
   if (!Array.isArray(conversation) || conversation.length === 0) {
     throw new Error(
@@ -193,8 +198,14 @@ async function generateFollowUpQuestion({
     knowledgeCoverage,
   });
 
+  const visualContext =
+    buildCurrentVisualContext(currentVisualMetrics);
+
   const response = await converse({
-    systemPrompt,
+    systemPrompt: [
+      systemPrompt,
+      visualContext,
+    ].filter(Boolean).join("\n\n"),
     messages: [
       ...conversation,
       {

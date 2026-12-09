@@ -7,10 +7,8 @@ import {
   BrainCircuit,
   Mic,
   Info,
-  Lightbulb,
-  CheckCircle2,
   Play,
-  Target,
+  Gauge,
   Timer,
   MessageSquare,
   type LucideIcon,
@@ -20,20 +18,9 @@ import { PageContainer, PageHeader } from "@/components/layout/PageContainer";
 import Link from "next/link";
 import { cookies } from "next/headers";
 
-import { mockUpcoming, mockSessions } from "@/lib/mock-data";
-
-const dailyGoal = { done: 45, target: 60 };
-const upcomingTime = "2:00 PM";
-const upcomingDuration = 45;
-
-type Tag = {
-  label: string;
-  tone: "good" | "improve";
-};
-
-type Session = (typeof mockSessions)[number] & {
-  tags?: Tag[];
-};
+/* ------------------------------------------------------------------ */
+/* Types (match the Express routes)                                    */
+/* ------------------------------------------------------------------ */
 
 interface ApplicationUser {
   id: string;
@@ -61,54 +48,272 @@ interface MeResponse {
   profile: UserProfile | null;
 }
 
-async function getCurrentUser(): Promise<MeResponse | null> {
-  try {
-    const cookieStore = await cookies();
-    const idToken = cookieStore.get("ib_session")?.value;
+// GET /me/scheduled-interviews
+interface ScheduledInterview {
+  id: string;
+  jobTitle: string;
+  company: string | null;
+  interviewType: string;
+  difficulty: string | null;
+  scheduledAt: string | null;
+  durationMinutes: number;
+}
 
-    if (!idToken) {
-      return null;
-    }
+// GET /interviews
+interface InterviewSessionSummary {
+  id: string;
+  title: string;
+  mode: string; // "text" | "voice" | "avatar"
+  industry: string | null;
+  role: string | null;
+  status: string; // ACTIVE | PAUSED | COMPLETED ...
+  durationMinutes: number;
+  startedAt: string;
+  completedAt: string | null;
+  completionReason: string | null;
+}
+
+// GET /interviews/:id/feedback
+interface FeedbackResponse {
+  feedback: {
+    sessionId: string;
+    status: string; // ready | generating | failed | ...
+    report: Record<string, unknown> | null;
+  };
+}
+
+type SessionWithScore = InterviewSessionSummary & {
+  score: number | null;
+};
+
+// GET /me/readiness
+interface ReadinessItem {
+  targetJob: {
+    id: string;
+    jobTitle: string;
+    company: string | null;
+    interviewDate: string | null;
+  };
+  // Shape comes from readiness-calculator.js; only `status` is confirmed.
+  summary: Record<string, unknown> & { status?: string };
+}
+
+/* ------------------------------------------------------------------ */
+/* Data fetching                                                       */
+/* ------------------------------------------------------------------ */
+
+async function getIdToken(): Promise<string | null> {
+  const cookieStore = await cookies();
+  return cookieStore.get("ib_session")?.value ?? null;
+}
+
+async function backendGet<T>(
+  path: string,
+  idToken: string | null,
+): Promise<T | null> {
+  try {
+    if (!idToken) return null;
 
     const backendUrl = process.env.BACKEND_URL;
-
     if (!backendUrl) {
       console.error("BACKEND_URL is not configured.");
       return null;
     }
 
-    const response = await fetch(`${backendUrl}/me`, {
+    const response = await fetch(`${backendUrl}${path}`, {
       method: "GET",
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-      },
+      headers: { Authorization: `Bearer ${idToken}` },
       cache: "no-store",
     });
 
     if (!response.ok) {
-      console.error(
-        `Failed to load authenticated user: ${response.status}`
-      );
-
+      console.error(`GET ${path} failed: ${response.status}`);
       return null;
     }
 
-    return (await response.json()) as MeResponse;
+    return (await response.json()) as T;
   } catch (error) {
-    console.error("Failed to load dashboard user:", error);
+    console.error(`GET ${path} threw:`, error);
     return null;
   }
 }
 
-export default async function DashboardPage() {
-  const me = await getCurrentUser();
+// The overall score lives inside the AI-generated report. Field name is a
+// best guess; confirm against feedback-report-service.js.
+function extractScore(report: Record<string, unknown> | null): number | null {
+  if (!report) return null;
 
-  const sessions = (mockSessions as Session[]).slice(0, 2);
+  const candidates = [
+    report.overallScore,
+    report.overall_score,
+    report.score,
+    (report.overall as Record<string, unknown> | undefined)?.score,
+  ];
+
+  for (const value of candidates) {
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return Math.round(value);
+    }
+  }
+
+  return null;
+}
+
+async function loadRecentSessions(
+  sessions: InterviewSessionSummary[],
+  idToken: string | null,
+): Promise<SessionWithScore[]> {
+  const recent = [...sessions]
+    .sort(
+      (a, b) =>
+        new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime(),
+    )
+    .slice(0, 2);
+
+  return Promise.all(
+    recent.map(async (session) => {
+      // GET never triggers generation, it only reads the saved report.
+      const result = await backendGet<FeedbackResponse>(
+        `/interviews/${session.id}/feedback`,
+        idToken,
+      );
+
+      const report =
+        result?.feedback.status === "ready" ? result.feedback.report : null;
+
+      return { ...session, score: extractScore(report) };
+    }),
+  );
+}
+
+// Readiness percentage from the calculator's summary. Field name is a best
+// guess; confirm against readiness-calculator.js.
+function extractReadinessScore(
+  summary: ReadinessItem["summary"],
+): number | null {
+  const candidates = [
+    summary.score,
+    summary.readinessScore,
+    summary.overallScore,
+    summary.percent,
+    summary.overall,
+  ];
+
+  for (const value of candidates) {
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return Math.round(value);
+    }
+  }
+
+  return null;
+}
+
+// interview_date may be a date-only string; parse it as local midnight.
+function parseInterviewDate(value: string): Date {
+  return new Date(value.length === 10 ? `${value}T00:00:00` : value);
+}
+
+function daysUntil(value: string): number {
+  const target = parseInterviewDate(value);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  target.setHours(0, 0, 0, 0);
+  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
+}
+
+// The soonest upcoming interview date, else the first item the API returned.
+function pickReadiness(items: ReadinessItem[]): ReadinessItem | null {
+  if (items.length === 0) return null;
+
+  return (
+    items.find(
+      (item) =>
+        item.targetJob.interviewDate &&
+        daysUntil(item.targetJob.interviewDate) >= 0,
+    ) ?? items[0]
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Formatting helpers                                                  */
+/* ------------------------------------------------------------------ */
+
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function isToday(iso: string): boolean {
+  const d = new Date(iso);
+  const now = new Date();
+  return (
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
+
+export default async function DashboardPage() {
+  const idToken = await getIdToken();
+
+  const from = encodeURIComponent(new Date().toISOString());
+
+  const [me, scheduled, sessionList, readinessData] = await Promise.all([
+    backendGet<MeResponse>("/me", idToken),
+    backendGet<{ scheduledInterviews: ScheduledInterview[] }>(
+      `/me/scheduled-interviews?from=${from}`,
+      idToken,
+    ),
+    backendGet<{ sessions: InterviewSessionSummary[] }>("/interviews", idToken),
+    backendGet<{ readiness: ReadinessItem[] }>("/me/readiness", idToken),
+  ]);
+
+  const readiness = pickReadiness(readinessData?.readiness ?? []);
+
+  const allSessions = sessionList?.sessions ?? [];
+  const recentSessions = await loadRecentSessions(allSessions, idToken);
+
+  const upcomingList = (scheduled?.scheduledInterviews ?? [])
+    .filter((i): i is ScheduledInterview & { scheduledAt: string } =>
+      Boolean(i.scheduledAt),
+    )
+    .sort(
+      (a, b) =>
+        new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime(),
+    );
+
+  const nextInterview = upcomingList[0] ?? null;
+  const todayCount = upcomingList.filter((i) => isToday(i.scheduledAt)).length;
 
   const firstName =
     me?.user.display_name?.trim().split(/\s+/)[0] ??
     me?.user.email?.split("@")[0] ??
     "there";
+
+  let subtitle = "No interviews scheduled today.";
+  if (todayCount > 0) {
+    subtitle = `You have ${todayCount} upcoming interview${
+      todayCount === 1 ? "" : "s"
+    } today.`;
+  } else if (nextInterview) {
+    subtitle = `Your next interview is on ${formatDate(
+      nextInterview.scheduledAt,
+    )}.`;
+  }
 
   return (
     <PageContainer>
@@ -119,9 +324,7 @@ export default async function DashboardPage() {
             Welcome back, {firstName}.
           </h1>
 
-          <p className="text-lg text-tertiary">
-            You have 1 upcoming interview and 3 tasks to complete today.
-          </p>
+          <p className="text-lg text-tertiary">{subtitle}</p>
 
           {me?.profile?.target_role && (
             <p className="text-sm text-tertiary mt-2">
@@ -148,12 +351,9 @@ export default async function DashboardPage() {
 
       {/* Top Row */}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-6">
-        <DailyGoalCard
-          done={dailyGoal.done}
-          target={dailyGoal.target}
-        />
+        <ReadinessCard readiness={readiness} />
 
-        <UpcomingCard />
+        <UpcomingCard upcoming={nextInterview} />
       </div>
 
       {/* Recent Practice Analysis */}
@@ -172,125 +372,191 @@ export default async function DashboardPage() {
           </Link>
         </div>
 
-        <div className="divide-y divide-line-subtle">
-          {sessions.map((session) => (
-            <SessionRow
-              key={session.id}
-              session={session}
-            />
-          ))}
-        </div>
+        {recentSessions.length === 0 ? (
+          <p className="py-8 text-center text-tertiary">
+            No practice sessions yet. Finish one and your analysis will show up
+            here.
+          </p>
+        ) : (
+          <div className="divide-y divide-line-subtle">
+            {recentSessions.map((session) => (
+              <SessionRow key={session.id} session={session} />
+            ))}
+          </div>
+        )}
       </section>
     </PageContainer>
   );
 }
 
-function DailyGoalCard({
-  done,
-  target,
-}: {
-  done: number;
-  target: number;
-}) {
-  const pct = Math.min(100, Math.round((done / target) * 100));
-  const onTrack = pct >= 50;
+/* ------------------------------------------------------------------ */
+/* Components                                                          */
+/* ------------------------------------------------------------------ */
+
+function ReadinessCard({ readiness }: { readiness: ReadinessItem | null }) {
+  const score = readiness ? extractReadinessScore(readiness.summary) : null;
+  const isReady = readiness?.summary.status === "ready" && score !== null;
+  const pct = Math.min(100, Math.max(0, score ?? 0));
+
+  const interviewDate = readiness?.targetJob.interviewDate ?? null;
+  const days = interviewDate ? daysUntil(interviewDate) : null;
+
+  let countdown = "No interview date set";
+  if (days !== null) {
+    if (days < 0) countdown = "Interview date has passed";
+    else if (days === 0) countdown = "Interview is today";
+    else if (days === 1) countdown = "Interview is tomorrow";
+    else countdown = `Interview in ${days} days`;
+  }
 
   return (
     <div className="p-6 bg-card rounded-2xl border border-line-subtle shadow-sm flex flex-col">
       <div className="flex items-start justify-between mb-4">
-        <div>
-          <h3 className="text-xl font-medium text-primary">
-            Daily Goal
-          </h3>
+        <div className="min-w-0">
+          <h3 className="text-xl font-medium text-primary">Readiness</h3>
 
-          <p className="text-sm text-tertiary">
-            Practice minutes
+          <p className="text-sm text-tertiary truncate">
+            {readiness
+              ? [readiness.targetJob.jobTitle, readiness.targetJob.company]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "Interview readiness"}
           </p>
         </div>
 
-        <div className="w-9 h-9 rounded-full bg-tinted flex items-center justify-center">
-          <Target className="w-5 h-5 text-cta" />
+        <div className="w-9 h-9 shrink-0 rounded-full bg-tinted flex items-center justify-center">
+          <Gauge className="w-5 h-5 text-cta" />
         </div>
       </div>
 
-      <div className="flex-1 flex items-center justify-center py-2">
-        <div className="relative w-28 h-28">
-          <svg
-            className="w-28 h-28 -rotate-90"
-            viewBox="0 0 36 36"
-          >
-            <circle
-              cx="18"
-              cy="18"
-              r="15.9155"
-              fill="none"
-              stroke="var(--border-subtle)"
-              strokeWidth="3"
-            />
+      {readiness ? (
+        <>
+          <div className="flex-1 flex items-center justify-center py-2">
+            <div className="relative w-28 h-28">
+              <svg className="w-28 h-28 -rotate-90" viewBox="0 0 36 36">
+                <circle
+                  cx="18"
+                  cy="18"
+                  r="15.9155"
+                  fill="none"
+                  stroke="var(--border-subtle)"
+                  strokeWidth="3"
+                />
 
-            <circle
-              cx="18"
-              cy="18"
-              r="15.9155"
-              fill="none"
-              stroke="var(--bg-cta)"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeDasharray={`${pct}, 100`}
-            />
-          </svg>
+                <circle
+                  cx="18"
+                  cy="18"
+                  r="15.9155"
+                  fill="none"
+                  stroke="var(--bg-cta)"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeDasharray={`${isReady ? pct : 0}, 100`}
+                />
+              </svg>
 
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-3xl font-medium text-primary leading-none">
-              {done}
-            </span>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-3xl font-medium text-primary leading-none">
+                  {isReady ? `${pct}%` : "—"}
+                </span>
 
-            <span className="font-mono text-[11px] text-tertiary mt-1">
-              / {target} min
+                <span className="font-mono text-[11px] text-tertiary mt-1">
+                  {isReady ? "ready" : "no score yet"}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 px-3 py-2 rounded-full bg-success-bg text-center">
+            <span className="font-mono text-xs text-success-text">
+              {countdown}
             </span>
           </div>
-        </div>
-      </div>
+        </>
+      ) : (
+        <div className="flex-1 flex flex-col items-center justify-center gap-3 py-6 text-center">
+          <p className="text-tertiary">
+            Add an interview date to a target job and practice to see how ready
+            you are.
+          </p>
 
-      <div className="mt-4 px-3 py-2 rounded-full bg-success-bg text-center">
-        <span className="font-mono text-xs text-success-text">
-          {onTrack
-            ? "On track to meet weekly target"
-            : "Keep going to hit today's goal"}
-        </span>
-      </div>
+          <Link
+            href="/progress"
+            className="text-sm font-semibold text-link hover:text-link-hover"
+          >
+            Go to Progress
+          </Link>
+        </div>
+      )}
     </div>
   );
 }
 
-function UpcomingCard() {
+function UpcomingCard({
+  upcoming,
+}: {
+  upcoming: (ScheduledInterview & { scheduledAt: string }) | null;
+}) {
+  if (!upcoming) {
+    return (
+      <div className="p-6 rounded-2xl bg-nav-section text-white shadow-sm flex flex-col justify-between min-h-[250px]">
+        <span className="inline-flex w-fit items-center gap-2 px-3 py-1 rounded-full bg-white/15 font-mono text-xs uppercase tracking-wider">
+          <CalendarDays className="w-3.5 h-3.5" />
+          Upcoming
+        </span>
+
+        <div>
+          <h3 className="text-3xl font-bold tracking-tight mb-3">
+            Nothing scheduled
+          </h3>
+
+          <p className="text-white/85 mb-6">
+            Add an interview to your calendar to start a prep session.
+          </p>
+
+          <Link
+            href="/calendar"
+            className="inline-flex items-center gap-2 px-5 py-3 bg-white text-nav-section text-sm font-semibold rounded-lg hover:bg-white/90 transition-colors"
+          >
+            <CalendarDays className="w-4 h-4" />
+            Open Calendar
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 rounded-2xl bg-nav-section text-white shadow-sm flex flex-col justify-between min-h-[250px]">
       <div className="flex items-start justify-between">
         <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 font-mono text-xs uppercase tracking-wider">
           <CalendarDays className="w-3.5 h-3.5" />
-          Upcoming Today
+          {isToday(upcoming.scheduledAt)
+            ? "Upcoming Today"
+            : `Upcoming · ${formatDate(upcoming.scheduledAt)}`}
         </span>
 
         <span className="text-2xl font-medium">
-          {upcomingTime}
+          {formatTime(upcoming.scheduledAt)}
         </span>
       </div>
 
       <div>
         <h3 className="text-4xl font-bold tracking-tight mb-3">
-          {mockUpcoming.role}
+          {upcoming.jobTitle}
         </h3>
 
         <div className="flex items-center gap-6 text-white/85 mb-6">
-          <span className="flex items-center gap-2">
-            <Building2 className="w-5 h-5" />
-            {mockUpcoming.company}
-          </span>
+          {upcoming.company && (
+            <span className="flex items-center gap-2">
+              <Building2 className="w-5 h-5" />
+              {upcoming.company}
+            </span>
+          )}
 
           <span className="flex items-center gap-2">
             <Timer className="w-5 h-5" />
-            {upcomingDuration} Min • {mockUpcoming.type}
+            {upcoming.durationMinutes} Min • {upcoming.interviewType}
           </span>
         </div>
 
@@ -322,13 +588,8 @@ const modeIcons: Record<string, LucideIcon> = {
   avatar: BrainCircuit,
 };
 
-function SessionRow({
-  session,
-}: {
-  session: Session;
-}) {
-  const Icon =
-    modeIcons[session.mode] ?? MessageSquare;
+function SessionRow({ session }: { session: SessionWithScore }) {
+  const Icon = modeIcons[session.mode] ?? MessageSquare;
 
   return (
     <Link
@@ -339,40 +600,19 @@ function SessionRow({
         <Icon className="w-5 h-5 text-secondary" />
       </div>
 
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-lg font-medium text-primary truncate">
           {session.title}
         </p>
 
         <p className="text-tertiary">
-          {session.date} • {session.duration} mins
+          {formatDate(session.startedAt)} • {session.durationMinutes} mins
         </p>
-      </div>
-
-      <div className="flex-1 flex flex-wrap items-center gap-2 justify-start pl-2">
-        {session.tags?.map((tag) => (
-          <span
-            key={tag.label}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-[11px] ${
-              tag.tone === "good"
-                ? "bg-success-bg text-success-text"
-                : "bg-info-bg text-info-text border border-line-subtle"
-            }`}
-          >
-            {tag.tone === "good" ? (
-              <CheckCircle2 className="w-3.5 h-3.5" />
-            ) : (
-              <Lightbulb className="w-3.5 h-3.5" />
-            )}
-
-            {tag.label}
-          </span>
-        ))}
       </div>
 
       <div className="text-right shrink-0">
         <p className="text-2xl font-medium text-primary leading-tight">
-          {session.score}/100
+          {session.score !== null ? `${session.score}/100` : "—"}
         </p>
 
         <p className="font-mono text-[11px] uppercase tracking-wider text-tertiary">

@@ -1,6 +1,11 @@
+const {
+  synthesizeInterviewerSpeech,
+} = require("./interview-polly-service");
+
 const express = require("express");
 const crypto = require("crypto");
 const { sanitizeWords } = require("./word-timing");
+const { sanitizeVisualMetrics } = require("./visual-metrics");
 
 function createInterviewRouter({
   requireActiveUser,
@@ -23,6 +28,9 @@ function createInterviewRouter({
       timestamp: message.created_at,
       // Word timing for spoken answers (#23). Omitted when there is none.
       ...(message.words ? { words: message.words } : {}),
+      ...(message.visual_metrics
+        ? { visualMetrics: message.visual_metrics }
+        : {}),
     };
   }
 
@@ -201,6 +209,16 @@ function createInterviewRouter({
         knowledgeService.knowledgeSummary(
           prepared.knowledge
         ),
+      // Interview Readiness Summary (Issue #34): a target job the user picked
+      // in setup attaches this practice to that job's interview. Only a job
+      // that was loaded for this user is used, never the id from the request.
+      targetJobId:
+        setup.goal === "specific" &&
+        setup.targetJobId &&
+        targetJob &&
+        targetJob.id === setup.targetJobId
+          ? targetJob.id
+          : null,
     };
   }
 
@@ -321,6 +339,8 @@ function createInterviewRouter({
             knowledgeSummary:
               knowledge.knowledgeSummary,
           }),
+          // Replaces the unchecked targetJobId from the request (Issue #34).
+          targetJobId: knowledge?.targetJobId ?? null,
         });
 
       const aiResponse =
@@ -409,12 +429,30 @@ function createInterviewRouter({
           });
         }
 
+        const visualMetrics = session.mode === "avatar"
+          ? sanitizeVisualMetrics(req.body?.visualMetrics)
+          : null;
+
+        if (session.mode === "avatar") {
+          console.log("[Visual debug]", {
+            received: Boolean(req.body?.visualMetrics),
+            version: req.body?.visualMetrics?.version,
+            samples: req.body?.visualMetrics?.samples,
+            faceSamples: req.body?.visualMetrics?.faceSamples,
+            postureSamples: req.body?.visualMetrics?.postureSamples,
+            handSamples: req.body?.visualMetrics?.handSamples,
+            expressionSamples: req.body?.visualMetrics?.expressionSamples,
+            accepted: Boolean(visualMetrics),
+          });
+        }
+
         const candidateMessage =
           await repository.addInterviewMessage({
             sessionId: session.id,
             role: "candidate",
             content,
             ...(words && { words }),
+            ...(visualMetrics && { visualMetrics }),
           });
 
         const transcript =
@@ -497,6 +535,9 @@ function createInterviewRouter({
             ...promptInputFor(session),
             resumeContext,
             conversation,
+            ...(visualMetrics && {
+              currentVisualMetrics: visualMetrics,
+            }),
           });
 
         const interviewerMessage =
@@ -882,6 +923,91 @@ router.post("/interviews/:id/resume", async (req, res) => {
         return res.status(500).json({
           error:
             "Unable to load interview session",
+        });
+      }
+    }
+  );
+
+  router.post(
+    "/interviews/:id/speech",
+    async (req, res) => {
+      const auth = await requireActiveUser(req);
+
+      if (!auth.ok) {
+        return res.status(auth.status).json({
+          error: auth.error,
+        });
+      }
+
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+      const sessionId = req.params.id;
+      const text = req.body?.text;
+
+      if (
+        !uuid.test(sessionId) ||
+        typeof text !== "string" ||
+        !text.trim() ||
+        text.length > 3000
+      ) {
+        return res.status(400).json({
+          error: "Invalid speech request",
+        });
+      }
+
+      try {
+        const session =
+          await repository.getInterviewSession(
+            auth.user.id,
+            sessionId
+          );
+
+        if (!session) {
+          return res.status(404).json({
+            error: "Interview not found",
+          });
+        }
+
+        if (!["voice", "avatar"].includes(session.mode)) {
+          return res.status(400).json({
+            error: "Speech unavailable for this interview mode",
+          });
+        }
+
+        const messages =
+          await repository.getInterviewMessages(session.id);
+
+        const latest = [...messages].reverse().find(
+          message =>
+            message.role === "interviewer" &&
+            typeof message.content === "string"
+        );
+
+        if (!latest || latest.content.trim() !== text.trim()) {
+          return res.status(400).json({
+            error: "Speech must match the latest interviewer message",
+          });
+        }
+
+        const audio = await synthesizeInterviewerSpeech(
+          latest.content
+        );
+
+        res.set({
+          "Content-Type": "audio/mpeg",
+          "Cache-Control": "private, no-store",
+          "Content-Length": String(audio.length),
+        });
+
+        return res.status(200).send(audio);
+      } catch (error) {
+        logger.error(
+          "Interviewer speech synthesis failed:",
+          error.name
+        );
+
+        return res.status(502).json({
+          error: "Unable to generate interviewer speech",
         });
       }
     }

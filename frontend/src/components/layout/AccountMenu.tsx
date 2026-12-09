@@ -29,7 +29,7 @@ interface Props {
 function defaultItems(onSignOut: () => void): AccountMenuEntry[] {
   return [
     { type: "link", label: "Settings", href: "/settings", icon: Settings },
-    { type: "link", label: "Help", href: "/help", icon: CircleHelp },
+    // { type: "link", label: "Help", href: "/help", icon: CircleHelp },
     { type: "divider" },
     { type: "action", label: "Sign out", icon: LogOut, onSelect: onSignOut },
   ];

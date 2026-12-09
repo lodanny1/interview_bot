@@ -94,7 +94,7 @@ test("sends spoken evidence and calculates filler metrics", async () => {
   });
 
   assert.equal(result.status, "ready");
-  assert.equal(result.report.version, 3);
+  assert.equal(result.report.version, 4);
   assert.equal(result.report.fillerMetrics.status, "ready");
   assert.equal(
     result.report.fillerMetrics.data.totalFillers,

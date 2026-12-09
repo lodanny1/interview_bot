@@ -53,7 +53,18 @@ async function converse({
       .trim();
 
     if (!text) {
-      throw new Error("AI service returned no text response.");
+      console.warn("[AI] Empty text response:", {
+        model: getModelId(),
+        stopReason: response.stop_reason,
+        blockTypes: response.content.map(block => block.type),
+        usage: response.usage,
+        requestedMaxTokens: maxTokens,
+      });
+
+      const error = new Error("AI service returned no text response.");
+      error.code = "EMPTY_AI_RESPONSE";
+      error.stopReason = response.stop_reason;
+      throw error;
     }
 
     return {
@@ -64,7 +75,12 @@ async function converse({
   } catch (error) {
     console.error("Anthropic AI request failed:", error);
 
-    throw new Error("AI service is temporarily unavailable.");
+    const failure = new Error(
+      "AI service is temporarily unavailable."
+    );
+    failure.code = error.code;
+    failure.stopReason = error.stopReason;
+    throw failure;
   }
 }
 
